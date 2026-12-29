@@ -1,0 +1,77 @@
+:root {
+  --ion-font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  --ion-color-primary: #2563eb;
+  --ion-color-primary-rgb: 37, 99, 235;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #1d4ed8;
+  --ion-color-primary-tint: #3b82f6;
+
+  --ion-color-secondary: #0f766e;
+  --ion-color-success: #16a34a;
+  --ion-color-warning: #d97706;
+  --ion-color-danger: #dc2626;
+  --ion-color-medium: #64748b;
+
+  /* iClassify desktop tokens — Light */
+  --ic-bg: #f3f5f8;
+  --ic-surface: #ffffff;
+  --ic-surface-subtle: #f8fafc;
+  --ic-surface-elevated: #ffffff;
+  --ic-border: #e2e8f0;
+  --ic-border-strong: #cbd5e1;
+  --ic-text: #0f172a;
+  --ic-text-secondary: #334155;
+  --ic-text-muted: #64748b;
+  --ic-accent: #2563eb;
+  --ic-accent-soft: rgba(37, 99, 235, 0.1);
+  --ic-hover: rgba(15, 23, 42, 0.05);
+  --ic-selected: rgba(37, 99, 235, 0.14);
+  --ic-selected-border: rgba(37, 99, 235, 0.45);
+  --ic-drop-bg: rgba(37, 99, 235, 0.16);
+  --ic-drop-border: #2563eb;
+  --ic-danger-soft: rgba(220, 38, 38, 0.1);
+  --ic-success-soft: rgba(22, 163, 74, 0.12);
+  --ic-warning-soft: rgba(217, 119, 6, 0.12);
+  --ic-shadow-menu: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+  --ic-scrollbar-thumb: rgba(100, 116, 139, 0.35);
+}
+
+html.ion-palette-dark {
+  --ion-color-primary: #3b82f6;
+  --ion-color-primary-rgb: 59, 130, 246;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #2563eb;
+  --ion-color-primary-tint: #60a5fa;
+
+  --ion-background-color: #0f141c;
+  --ion-text-color: #e2e8f0;
+  --ion-item-background: transparent;
+  --ion-card-background: #171e29;
+  --ion-toolbar-background: #131922;
+
+  /* iClassify desktop tokens — Dark */
+  --ic-bg: #0f141c;
+  --ic-surface: #151c26;
+  --ic-surface-subtle: #111720;
+  --ic-surface-elevated: #1c2533;
+  --ic-border: #253042;
+  --ic-border-strong: #334155;
+  --ic-text: #f1f5f9;
+  --ic-text-secondary: #cbd5e1;
+  --ic-text-muted: #8a9ab0;
+  --ic-accent: #60a5fa;
+  --ic-accent-soft: rgba(96, 165, 250, 0.14);
+  --ic-hover: rgba(148, 163, 184, 0.1);
+  --ic-selected: rgba(59, 130, 246, 0.24);
+  --ic-selected-border: rgba(96, 165, 250, 0.55);
+  --ic-drop-bg: rgba(59, 130, 246, 0.26);
+  --ic-drop-border: #60a5fa;
+  --ic-danger-soft: rgba(248, 113, 113, 0.16);
+  --ic-success-soft: rgba(74, 222, 128, 0.14);
+  --ic-warning-soft: rgba(251, 191, 36, 0.16);
+  --ic-shadow-menu: 0 14px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --ic-scrollbar-thumb: rgba(148, 163, 184, 0.3);
+}

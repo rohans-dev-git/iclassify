@@ -1,0 +1,59 @@
+{
+  "name": "iclassify",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Windows desktop file manager built with React, Ionic React, and Electron with NTFS ADS & indexed tag/label metadata search.",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "build:electron": "node scripts/build-electron.mjs",
+    "dev:vite": "vite",
+    "dev:electron": "node scripts/dev-electron.mjs",
+    "dev": "concurrently -k \"npm run dev:vite\" \"node scripts/dev-electron.mjs\"",
+    "build": "vite build && node scripts/build-electron.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
+    "test": "vitest run",
+    "package:win": "npm run build && electron-builder --win"
+  },
+  "dependencies": {
+    "@ionic/react": "^9.1.2",
+    "ionicons": "^8.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wait-on": "^9.5.1"
+  },
+  "build": {
+    "appId": "com.iclassify.filemanager",
+    "productName": "iClassify",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
