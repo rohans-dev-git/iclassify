@@ -473,9 +473,9 @@ export class MetadataService {
       const noteMatch = meta ? meta.note.toLowerCase().includes(textLower) : false;
       const customMatch = meta
         ? Object.entries(meta.customFields).some(
-            ([k, v]) =>
-              k.toLowerCase().includes(textLower) || v.toLowerCase().includes(textLower)
-          )
+          ([k, v]) =>
+            k.toLowerCase().includes(textLower) || v.toLowerCase().includes(textLower)
+        )
         : false;
       if (!nameMatch && !tagMatch && !noteMatch && !customMatch) return false;
     }

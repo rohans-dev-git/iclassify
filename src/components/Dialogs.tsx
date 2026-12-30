@@ -339,9 +339,8 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ filePath, onCl
               <div className="ic-prop-label">NTFS ADS</div>
               <div className="ic-prop-value">
                 <span
-                  className={`ic-sync-badge ${
-                    propsData.adsPresent ? 'is-synced' : 'is-local'
-                  }`}
+                  className={`ic-sync-badge ${propsData.adsPresent ? 'is-synced' : 'is-local'
+                    }`}
                 >
                   <IonIcon
                     icon={propsData.adsPresent ? checkmarkCircleOutline : warningOutline}

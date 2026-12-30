@@ -347,9 +347,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 return (
                   <tr
                     key={entry.path}
-                    className={`ic-file-row ${isSelected ? 'is-selected' : ''} ${
-                      isCut ? 'is-cut' : ''
-                    } ${isDropTarget ? 'is-drop-target' : ''}`}
+                    className={`ic-file-row ${isSelected ? 'is-selected' : ''} ${isCut ? 'is-cut' : ''
+                      } ${isDropTarget ? 'is-drop-target' : ''}`}
                     draggable
                     onDragStart={(e) => handleDragStart(e, entry)}
                     onDragOver={(e) => {
@@ -470,9 +469,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               return (
                 <div
                   key={entry.path}
-                  className={`ic-grid-card ${isSelected ? 'is-selected' : ''} ${
-                    isCut ? 'is-cut' : ''
-                  } ${isDropTarget ? 'is-drop-target' : ''}`}
+                  className={`ic-grid-card ${isSelected ? 'is-selected' : ''} ${isCut ? 'is-cut' : ''
+                    } ${isDropTarget ? 'is-drop-target' : ''}`}
                   draggable
                   onDragStart={(e) => handleDragStart(e, entry)}
                   onDragOver={(e) => {

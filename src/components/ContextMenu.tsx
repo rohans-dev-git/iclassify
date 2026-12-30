@@ -170,9 +170,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                   style={
                     allHave
                       ? {
-                          backgroundColor: tag.color,
-                          color: getContrastTextColor(tag.color),
-                        }
+                        backgroundColor: tag.color,
+                        color: getContrastTextColor(tag.color),
+                      }
                       : undefined
                   }
                   onClick={() => {
