@@ -327,133 +327,6 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
         {/* === INSPECTOR TAB === */}
         {tab === 'inspector' && (
           <>
-            {/* Preview / Selection Header */}
-            <div className="ic-preview-card">
-              {isMulti ? (
-                <>
-                  <div className="ic-preview-name">
-                    {selectedEntries.length} items selected
-                  </div>
-                  <p className="ic-preview-path">
-                    Toggle labels below to add or remove them across all selected files and folders.
-                  </p>
-                </>
-              ) : singleEntry ? (
-                <>
-                  <div className="ic-preview-media">
-                    {singleEntry.category === 'image' && !previewImgBroken ? (
-                      <img
-                        src={buildPreviewUrl(singleEntry.path)}
-                        alt={singleEntry.name}
-                        onError={() => setPreviewImgBroken(true)}
-                      />
-                    ) : (
-                      <IonIcon
-                        icon={getCategoryIcon(singleEntry.category)}
-                        style={{ color: getCategoryColor(singleEntry.category) }}
-                      />
-                    )}
-                  </div>
-                  <h3 className="ic-preview-name">{singleEntry.name}</h3>
-                  <p className="ic-preview-path">{singleEntry.path}</p>
-                  <div className="ic-preview-meta-row">
-                    <span>{getFileTypeLabel(singleEntry)}</span>
-                    {!singleEntry.isDirectory && <span>{formatBytes(singleEntry.size)}</span>}
-                    <span>{formatDate(singleEntry.modifiedAt)}</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <IonButton
-                      size="small"
-                      fill="outline"
-                      onClick={() => props.onOpenEntry(singleEntry)}
-                      style={{ height: 26, minHeight: 26, fontSize: 11.5, textTransform: 'none', margin: 0 }}
-                    >
-                      <IonIcon icon={openOutline} slot="start" />
-                      Open
-                    </IonButton>
-                    <IonButton
-                      size="small"
-                      fill="clear"
-                      onClick={() => props.onRevealPath(singleEntry.path)}
-                      style={{ height: 26, minHeight: 26, fontSize: 11.5, textTransform: 'none', margin: 0 }}
-                    >
-                      <IonIcon icon={folderOpenOutline} slot="start" />
-                      Explorer
-                    </IonButton>
-                    <IonButton
-                      size="small"
-                      fill="clear"
-                      onClick={() => props.onOpenProperties(singleEntry.path)}
-                      style={{ height: 26, minHeight: 26, fontSize: 11.5, textTransform: 'none', margin: 0 }}
-                    >
-                      <IonIcon icon={informationCircleOutline} slot="start" />
-                      Info
-                    </IonButton>
-                  </div>
-                  {canTextPreview && (
-                    <div>
-                      {textPreview === null ? (
-                        <IonButton
-                          size="small"
-                          fill="clear"
-                          onClick={handleLoadTextPreview}
-                          disabled={textPreviewLoading}
-                          style={{ height: 24, minHeight: 24, fontSize: 11, textTransform: 'none', margin: 0 }}
-                        >
-                          {textPreviewLoading ? (
-                            <IonSpinner name="crescent" style={{ width: 12, height: 12, marginRight: 5 }} />
-                          ) : null}
-                          Load text preview
-                        </IonButton>
-                      ) : (
-                        <>
-                          <pre className="ic-text-preview-box">{textPreview || '(empty file)'}</pre>
-                          {textPreviewTruncated && (
-                            <div style={{ fontSize: 10.5, color: 'var(--ic-text-muted)', marginTop: 2 }}>
-                              Preview truncated at 64 KB
-                            </div>
-                          )}
-                        </>
-                      )}
-                      {textPreviewError && (
-                        <div style={{ fontSize: 11, color: 'var(--ic-text-muted)' }}>
-                          {textPreviewError}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="ic-preview-meta-row" style={{ fontSize: 11, fontWeight: 700, color: 'var(--ic-accent)', textTransform: 'uppercase' }}>
-                    Current Folder
-                  </div>
-                  <h3 className="ic-preview-name">
-                    {currentDir.split('\\').filter(Boolean).pop() || currentDir}
-                  </h3>
-                  <p className="ic-preview-path">{currentDir}</p>
-                </>
-              )}
-
-              {!isMulti && activeMeta && (
-                <div
-                  className={`ic-sync-badge ${
-                    activeMeta.adsSynced ? 'is-synced' : 'is-local'
-                  }`}
-                  title={
-                    activeMeta.adsSynced
-                      ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
-                      : 'Metadata indexed locally (NTFS ADS write was unavailable on this path)'
-                  }
-                >
-                  <IonIcon
-                    icon={activeMeta.adsSynced ? checkmarkCircleOutline : warningOutline}
-                  />
-                  {activeMeta.adsSynced ? 'NTFS ADS Synced' : 'Local Index Only'}
-                </div>
-              )}
-            </div>
-
             {/* Assigned Tags (Single or Multi-select legend) */}
             <div className="ic-section-block">
               <div className="ic-section-label">
@@ -575,15 +448,14 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                     <button
                       key={tag.id}
                       type="button"
-                      className={`ic-toggle-tag-btn ${
-                        state === 'all' ? 'is-active' : state === 'some' ? 'is-partial' : ''
-                      }`}
+                      className={`ic-toggle-tag-btn ${state === 'all' ? 'is-active' : state === 'some' ? 'is-partial' : ''
+                        }`}
                       style={
                         state === 'all'
                           ? {
-                              backgroundColor: tag.color,
-                              color: getContrastTextColor(tag.color),
-                            }
+                            backgroundColor: tag.color,
+                            color: getContrastTextColor(tag.color),
+                          }
                           : undefined
                       }
                       onClick={() => void handleToggleTagOnSelection(tag.id)}
@@ -714,6 +586,142 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                     <IonIcon icon={addOutline} slot="icon-only" />
                   </IonButton>
                 </div>
+              </div>
+            )}
+
+            {/* Preview / Selection Details (bottom) */}
+            {(isMulti || singleEntry) && (
+              <div className="ic-preview-card" style={{ marginTop: 'auto' }}>
+                {isMulti ? (
+                  <>
+                    <div className="ic-preview-name">
+                      {selectedEntries.length} items selected
+                    </div>
+                    <p className="ic-preview-path">
+                      Toggle labels above to add or remove them across all selected files and folders.
+                    </p>
+                  </>
+                ) : singleEntry ? (
+                  <>
+                    <div className="ic-preview-media">
+                      {singleEntry.category === 'image' && !previewImgBroken ? (
+                        <img
+                          src={buildPreviewUrl(singleEntry.path)}
+                          alt={singleEntry.name}
+                          onError={() => setPreviewImgBroken(true)}
+                        />
+                      ) : (
+                        <IonIcon
+                          icon={getCategoryIcon(singleEntry.category)}
+                          style={{ color: getCategoryColor(singleEntry.category) }}
+                        />
+                      )}
+                    </div>
+                    <h3 className="ic-preview-name">{singleEntry.name}</h3>
+                    <p className="ic-preview-path">{singleEntry.path}</p>
+                    <div className="ic-preview-meta-row">
+                      <span>{getFileTypeLabel(singleEntry)}</span>
+                      {!singleEntry.isDirectory && <span>{formatBytes(singleEntry.size)}</span>}
+                      <span>{formatDate(singleEntry.modifiedAt)}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <IonButton
+                        size="small"
+                        fill="outline"
+                        onClick={() => props.onOpenEntry(singleEntry)}
+                        style={{ height: 26, minHeight: 26, fontSize: 11.5, textTransform: 'none', margin: 0 }}
+                      >
+                        <IonIcon icon={openOutline} slot="start" />
+                        Open
+                      </IonButton>
+                      <IonButton
+                        size="small"
+                        fill="clear"
+                        onClick={() => props.onRevealPath(singleEntry.path)}
+                        style={{ height: 26, minHeight: 26, fontSize: 11.5, textTransform: 'none', margin: 0 }}
+                      >
+                        <IonIcon icon={folderOpenOutline} slot="start" />
+                        Explorer
+                      </IonButton>
+                      <IonButton
+                        size="small"
+                        fill="clear"
+                        onClick={() => props.onOpenProperties(singleEntry.path)}
+                        style={{ height: 26, minHeight: 26, fontSize: 11.5, textTransform: 'none', margin: 0 }}
+                      >
+                        <IonIcon icon={informationCircleOutline} slot="start" />
+                        Info
+                      </IonButton>
+                    </div>
+                    {canTextPreview && (
+                      <div>
+                        {textPreview === null ? (
+                          <IonButton
+                            size="small"
+                            fill="clear"
+                            onClick={handleLoadTextPreview}
+                            disabled={textPreviewLoading}
+                            style={{ height: 24, minHeight: 24, fontSize: 11, textTransform: 'none', margin: 0 }}
+                          >
+                            {textPreviewLoading ? (
+                              <IonSpinner name="crescent" style={{ width: 12, height: 12, marginRight: 5 }} />
+                            ) : null}
+                            Load text preview
+                          </IonButton>
+                        ) : (
+                          <>
+                            <pre className="ic-text-preview-box">{textPreview || '(empty file)'}</pre>
+                            {textPreviewTruncated && (
+                              <div style={{ fontSize: 10.5, color: 'var(--ic-text-muted)', marginTop: 2 }}>
+                                Preview truncated at 64 KB
+                              </div>
+                            )}
+                          </>
+                        )}
+                        {textPreviewError && (
+                          <div style={{ fontSize: 11, color: 'var(--ic-text-muted)' }}>
+                            {textPreviewError}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : null}
+
+                {!isMulti && activeMeta && (
+                  <div
+                    className={`ic-sync-badge ${activeMeta.adsSynced ? 'is-synced' : 'is-local'
+                      }`}
+                    title={
+                      activeMeta.adsSynced
+                        ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
+                        : 'Metadata indexed locally (NTFS ADS write was unavailable on this path)'
+                    }
+                  >
+                    <IonIcon
+                      icon={activeMeta.adsSynced ? checkmarkCircleOutline : warningOutline}
+                    />
+                    {activeMeta.adsSynced ? 'NTFS ADS Synced' : 'Local Index Only'}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!isMulti && !singleEntry && activeMeta && (
+              <div
+                className={`ic-sync-badge ${activeMeta.adsSynced ? 'is-synced' : 'is-local'
+                  }`}
+                style={{ marginTop: 'auto' }}
+                title={
+                  activeMeta.adsSynced
+                    ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
+                    : 'Metadata indexed locally (NTFS ADS write was unavailable on this path)'
+                }
+              >
+                <IonIcon
+                  icon={activeMeta.adsSynced ? checkmarkCircleOutline : warningOutline}
+                />
+                {activeMeta.adsSynced ? 'NTFS ADS Synced' : 'Local Index Only'}
               </div>
             )}
           </>
@@ -885,9 +893,9 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                       style={
                         selected
                           ? {
-                              backgroundColor: tag.color,
-                              color: getContrastTextColor(tag.color),
-                            }
+                            backgroundColor: tag.color,
+                            color: getContrastTextColor(tag.color),
+                          }
                           : undefined
                       }
                       onClick={() => {

@@ -69,9 +69,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               key={item.id}
               type="button"
-              className={`ic-sidebar-item ${isActive ? 'is-active' : ''} ${
-                dropTargetKey === dKey ? 'is-drop-target' : ''
-              }`}
+              className={`ic-sidebar-item ${isActive ? 'is-active' : ''} ${dropTargetKey === dKey ? 'is-drop-target' : ''
+                }`}
               onClick={() => onNavigate(item.path)}
               onDragOver={(e) => {
                 if (!hasDraggedPaths(e)) return;
@@ -109,9 +108,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               key={drive.path}
               type="button"
-              className={`ic-drive-card ${isActive ? 'is-active' : ''} ${
-                dropTargetKey === dKey ? 'is-drop-target' : ''
-              }`}
+              className={`ic-drive-card ${isActive ? 'is-active' : ''} ${dropTargetKey === dKey ? 'is-drop-target' : ''
+                }`}
               onClick={() => onNavigate(drive.path)}
               onDragOver={(e) => {
                 if (!hasDraggedPaths(e)) return;
@@ -171,9 +169,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <button
           type="button"
-          className={`ic-sidebar-item ${
-            isSearchActive && activeTagIds.length === 0 ? 'is-active' : ''
-          }`}
+          className={`ic-sidebar-item ${isSearchActive && activeTagIds.length === 0 ? 'is-active' : ''
+            }`}
           onClick={onShowAllTagged}
           title="View every indexed tagged file"
         >
@@ -193,9 +190,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 key={tag.id}
                 type="button"
-                className={`ic-sidebar-item ${isActive ? 'is-active' : ''} ${
-                  dropTargetKey === dKey ? 'is-drop-target' : ''
-                }`}
+                className={`ic-sidebar-item ${isActive ? 'is-active' : ''} ${dropTargetKey === dKey ? 'is-drop-target' : ''
+                  }`}
                 onClick={() => onFilterByTag(tag.id)}
                 onDragOver={(e) => {
                   if (!hasDraggedPaths(e)) return;
