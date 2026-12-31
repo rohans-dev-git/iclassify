@@ -32,12 +32,15 @@ export interface AdsPayload {
   updatedAt: string;
 }
 
+export type MetadataSyncSource = 'ads' | 'sidecar' | 'local';
+
 export interface FileMetadata {
   path: string;
   tags: TagItem[];
   note: string;
   customFields: Record<string, string>;
   adsSynced: boolean;
+  syncSource?: MetadataSyncSource;
   updatedAt: string;
 }
 
@@ -82,6 +85,7 @@ export interface FileProperties {
   isHidden: boolean;
   adsSupported: boolean;
   adsPresent: boolean;
+  sidecarPresent?: boolean;
   adsPayload: AdsPayload | null;
 }
 
