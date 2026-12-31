@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { IonButton, IonIcon, IonSpinner } from '@ionic/react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   arrowDownOutline,
   arrowUpOutline,
@@ -17,11 +16,20 @@ import {
   formatDate,
   getCategoryColor,
   getCategoryIcon,
-  getContrastTextColor,
   getFileTypeLabel,
 } from '../utils/formatters';
+import { Icon } from './Icon';
+
+const DETAILS_ROW_HEIGHT = 28;
+const DETAILS_OVERSCAN = 12;
+const GRID_CARD_MIN_WIDTH = 140;
+const GRID_GAP = 6;
+const GRID_CARD_HEIGHT = 130;
+const GRID_ROW_HEIGHT = GRID_CARD_HEIGHT + GRID_GAP;
+const GRID_OVERSCAN_ROWS = 3;
 
 interface FileBrowserProps {
+  currentDir: string;
   entries: FileEntry[];
   loading: boolean;
   searching: boolean;
@@ -35,8 +43,6 @@ interface FileBrowserProps {
   searchQuery: MetadataSearchQuery;
   searchResult: MetadataSearchResult | null;
   tags: TagItem[];
-  backendName?: 'sqlite' | 'json';
-  adsStreamName?: string;
   onToggleSort: (field: SortField) => void;
   onSelectItem: (filePath: string, mods: { ctrlKey?: boolean; shiftKey?: boolean }) => void;
   onClearSelection: () => void;
@@ -61,6 +67,7 @@ function readDraggedPaths(e: React.DragEvent): string[] {
 }
 
 export const FileBrowser: React.FC<FileBrowserProps> = ({
+  currentDir,
   entries,
   loading,
   searching,
@@ -74,8 +81,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   searchQuery,
   searchResult,
   tags,
-  backendName,
-  adsStreamName,
   onToggleSort,
   onSelectItem,
   onClearSelection,
@@ -88,16 +93,106 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   onPruneMissing,
 }) => {
   const [dropFolderPath, setDropFolderPath] = useState<string | null>(null);
-  const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
+  const [brokenImages, setBrokenImages] = useState<Set<string>>(() => new Set());
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewport, setViewport] = useState({ width: 800, height: 500 });
 
-  const cutSet = new Set(clipboard?.mode === 'cut' ? clipboard.paths : []);
+  // Reset broken image cache and scroll position when entry list swaps directory/search
+  useEffect(() => {
+    setBrokenImages(new Set());
+  }, [currentDir, isSearchActive]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      setViewport({ width: el.clientWidth, height: el.clientHeight });
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Scroll single selected item into view (keeps ArrowUp/ArrowDown navigation seamless when virtualized)
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || selectedPaths.size !== 1 || entries.length === 0) return;
+    const targetPath = Array.from(selectedPaths)[0];
+    const idx = entries.findIndex((e) => e.path === targetPath);
+    if (idx === -1) return;
+
+    if (viewMode === 'details') {
+      const headerHeight = 26;
+      const itemTop = idx * DETAILS_ROW_HEIGHT;
+      const itemBottom = itemTop + DETAILS_ROW_HEIGHT;
+      const visibleTop = el.scrollTop;
+      const visibleBottom = el.scrollTop + Math.max(0, el.clientHeight - headerHeight);
+      if (itemTop < visibleTop) {
+        el.scrollTop = itemTop;
+      } else if (itemBottom > visibleBottom) {
+        el.scrollTop = itemBottom - Math.max(0, el.clientHeight - headerHeight);
+      }
+    } else {
+      const innerWidth = Math.max(100, viewport.width - 20);
+      const cols = Math.max(1, Math.floor((innerWidth + GRID_GAP) / (GRID_CARD_MIN_WIDTH + GRID_GAP)));
+      const row = Math.floor(idx / cols);
+      const itemTop = row * GRID_ROW_HEIGHT + 10;
+      const itemBottom = itemTop + GRID_CARD_HEIGHT;
+      if (itemTop < el.scrollTop) {
+        el.scrollTop = itemTop - 10;
+      } else if (itemBottom > el.scrollTop + el.clientHeight) {
+        el.scrollTop = itemBottom - el.clientHeight + 10;
+      }
+    }
+  }, [selectedPaths, entries, viewMode, viewport.width]);
+
+  const cutSet = useMemo(
+    () => new Set(clipboard?.mode === 'cut' ? clipboard.paths : []),
+    [clipboard]
+  );
+  const tagById = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
+
   const showLocationCol =
     isSearchActive && (searchQuery.scope === 'global' || searchQuery.scope === 'recursive');
+  const colCount = showLocationCol ? 6 : 5;
 
-  const totalSelectedBytes = entries.reduce(
-    (sum, e) => (selectedPaths.has(e.path) && !e.isDirectory ? sum + e.size : sum),
-    0
-  );
+  // Virtualized range for Details View
+  const detailsVirtual = useMemo(() => {
+    const total = entries.length;
+    const startIndex = Math.max(0, Math.floor(scrollTop / DETAILS_ROW_HEIGHT) - DETAILS_OVERSCAN);
+    const visibleCount = Math.ceil(viewport.height / DETAILS_ROW_HEIGHT) + DETAILS_OVERSCAN * 2;
+    const endIndex = Math.min(total, startIndex + visibleCount);
+    return {
+      startIndex,
+      endIndex,
+      topPad: startIndex * DETAILS_ROW_HEIGHT,
+      bottomPad: Math.max(0, (total - endIndex) * DETAILS_ROW_HEIGHT),
+      slice: entries.slice(startIndex, endIndex),
+    };
+  }, [entries, scrollTop, viewport.height]);
+
+  // Virtualized range for Grid View
+  const gridVirtual = useMemo(() => {
+    const innerWidth = Math.max(100, viewport.width - 20);
+    const cols = Math.max(
+      1,
+      Math.floor((innerWidth + GRID_GAP) / (GRID_CARD_MIN_WIDTH + GRID_GAP))
+    );
+    const totalRows = Math.ceil(entries.length / cols);
+    const startRow = Math.max(0, Math.floor(scrollTop / GRID_ROW_HEIGHT) - GRID_OVERSCAN_ROWS);
+    const visibleRows = Math.ceil(viewport.height / GRID_ROW_HEIGHT) + GRID_OVERSCAN_ROWS * 2;
+    const endRow = Math.min(totalRows, startRow + visibleRows);
+    const startIndex = startRow * cols;
+    const endIndex = Math.min(entries.length, endRow * cols);
+    return {
+      cols,
+      topPad: startRow * GRID_ROW_HEIGHT,
+      bottomPad: Math.max(0, (totalRows - endRow) * GRID_ROW_HEIGHT),
+      slice: entries.slice(startIndex, endIndex),
+    };
+  }, [entries, scrollTop, viewport.width, viewport.height]);
 
   const handleDragStart = (e: React.DragEvent, entry: FileEntry) => {
     const dragPaths = selectedPaths.has(entry.path)
@@ -110,23 +205,30 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const renderSortIcon = (field: SortField) => {
     if (sortField !== field) return null;
     return (
-      <IonIcon
+      <Icon
         icon={sortDirection === 'asc' ? arrowUpOutline : arrowDownOutline}
-        style={{ fontSize: 12 }}
+        style={{ fontSize: 10, color: 'var(--ic-accent)' }}
       />
     );
   };
 
-  const tagById = new Map(tags.map((t) => [t.id, t]));
-
   return (
-    <main className="ic-main-pane">
-      {/* Active Metadata Search Bar */}
+    <main className="ic-main-pane ic-tile">
+      <div className="ic-tile-header">
+        <span>02 // BUFFER</span>
+        <span className="ic-tile-header-meta">
+          {isSearchActive
+            ? `QUERY: ${searchResult?.total ?? entries.length} MATCH(ES)`
+            : `${entries.length} ENTRIES`}
+        </span>
+      </div>
+
+      {/* Active Metadata Search Banner */}
       {isSearchActive && (
         <div className="ic-search-banner">
           <span className="ic-search-banner-title">
-            <IonIcon icon={searchOutline} />
-            Search Results ({searchResult?.total ?? entries.length})
+            <Icon icon={searchOutline} style={{ fontSize: 12 }} />
+            QUERY [{searchResult?.total ?? entries.length}]
           </span>
 
           <button
@@ -143,12 +245,12 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             }}
             title="Click to cycle search scope"
           >
-            Scope:{' '}
+            SCOPE:{' '}
             {searchQuery.scope === 'global'
-              ? 'All Indexed'
+              ? 'GLOBAL'
               : searchQuery.scope === 'folder'
-                ? 'This Folder'
-                : 'Subfolders'}
+                ? 'DIR'
+                : 'RECURSIVE'}
           </button>
 
           {(searchQuery.tagIds?.length ?? 0) > 1 && (
@@ -162,7 +264,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               }
               title="Toggle tag matching mode"
             >
-              Match: {searchQuery.matchMode ?? 'AND'}
+              MATCH: {searchQuery.matchMode ?? 'AND'}
             </button>
           )}
 
@@ -173,10 +275,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               <span
                 key={id}
                 className="ic-tag-pill"
-                style={{
-                  backgroundColor: tag.color,
-                  color: getContrastTextColor(tag.color),
-                }}
+                style={{ borderLeftColor: tag.color }}
               >
                 {tag.name}
                 <button
@@ -188,7 +287,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   }
                   title={`Remove "${tag.name}" filter`}
                 >
-                  <IonIcon icon={closeOutline} style={{ fontSize: 12 }} />
+                  <Icon icon={closeOutline} style={{ fontSize: 11 }} />
                 </button>
               </span>
             );
@@ -196,32 +295,32 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
           {searchQuery.text && (
             <span className="ic-banner-pill">
-              Text: &ldquo;{searchQuery.text}&rdquo;
+              TXT: &ldquo;{searchQuery.text}&rdquo;
               <button type="button" onClick={() => onUpdateSearchQuery({ text: '' })}>
-                <IonIcon icon={closeOutline} style={{ fontSize: 12 }} />
+                <Icon icon={closeOutline} style={{ fontSize: 11 }} />
               </button>
             </span>
           )}
 
           {(searchQuery.customFieldKey || searchQuery.customFieldValue) && (
             <span className="ic-banner-pill">
-              Field: {searchQuery.customFieldKey || '*'} = {searchQuery.customFieldValue || '*'}
+              KV: {searchQuery.customFieldKey || '*'}={searchQuery.customFieldValue || '*'}
               <button
                 type="button"
                 onClick={() =>
                   onUpdateSearchQuery({ customFieldKey: '', customFieldValue: '' })
                 }
               >
-                <IonIcon icon={closeOutline} style={{ fontSize: 12 }} />
+                <Icon icon={closeOutline} style={{ fontSize: 11 }} />
               </button>
             </span>
           )}
 
           {searchQuery.category && searchQuery.category !== 'all' && (
             <span className="ic-banner-pill">
-              Type: {searchQuery.category}
+              TYPE: {searchQuery.category.toUpperCase()}
               <button type="button" onClick={() => onUpdateSearchQuery({ category: 'all' })}>
-                <IonIcon icon={closeOutline} style={{ fontSize: 12 }} />
+                <Icon icon={closeOutline} style={{ fontSize: 11 }} />
               </button>
             </span>
           )}
@@ -231,41 +330,37 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               type="button"
               className="ic-banner-pill is-clickable"
               onClick={onPruneMissing}
-              style={{ color: '#d97706' }}
+              style={{ color: 'var(--ic-warning)', borderColor: 'var(--ic-warning)' }}
               title="Some indexed files were moved or deleted externally. Click to prune."
             >
-              <IonIcon icon={warningOutline} />
-              {searchResult?.missingCount} missing — Prune
+              <Icon icon={warningOutline} style={{ fontSize: 11 }} />
+              {searchResult?.missingCount} MISSING — PRUNE
             </button>
           )}
 
           {searchResult?.truncated && (
-            <span className="ic-banner-pill" style={{ color: '#d97706' }}>
-              Scan capped at 5,000 items
+            <span className="ic-banner-pill" style={{ color: 'var(--ic-warning)' }}>
+              CAPPED AT 5000
             </span>
           )}
 
-          <IonButton
-            fill="clear"
-            size="small"
+          <button
+            type="button"
+            className="ic-btn"
             onClick={onClearSearch}
-            style={{
-              marginLeft: 'auto',
-              height: 24,
-              minHeight: 24,
-              fontSize: 11.5,
-              textTransform: 'none',
-            }}
+            style={{ marginLeft: 'auto', height: 20, fontSize: 10 }}
           >
-            <IonIcon icon={closeOutline} slot="start" />
-            Clear
-          </IonButton>
+            <Icon icon={closeOutline} style={{ fontSize: 11 }} />
+            CLEAR
+          </button>
         </div>
       )}
 
-      {/* Body */}
+      {/* Scrollable Body */}
       <div
+        ref={scrollRef}
         className="ic-browser-body"
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         onClick={(e) => {
           if (e.target === e.currentTarget) onClearSelection();
         }}
@@ -278,12 +373,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       >
         {loading || searching ? (
           <div className="ic-empty-state">
-            <IonSpinner name="crescent" color="primary" />
-            <p>{searching ? 'Searching metadata index…' : 'Loading folder…'}</p>
+            <div className="ic-spinner" />
+            <p style={{ fontFamily: 'var(--ic-font-mono)', fontSize: 11 }}>
+              {searching ? 'QUERYING METADATA INDEX...' : 'READING DIRECTORY...'}
+            </p>
           </div>
         ) : dirError ? (
           <div className="ic-empty-state">
-            <IonIcon icon={warningOutline} style={{ color: '#dc2626', opacity: 0.7 }} />
+            <Icon icon={warningOutline} style={{ color: 'var(--ic-danger)', opacity: 0.85 }} />
             <h3>Cannot open location</h3>
             <p>{dirError}</p>
           </div>
@@ -295,41 +392,53 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               onContextMenu(e, null);
             }}
           >
-            <IonIcon icon={isSearchActive ? searchOutline : folderOpenOutline} />
-            <h3>{isSearchActive ? 'No matching files found' : 'This folder is empty'}</h3>
+            <Icon icon={isSearchActive ? searchOutline : folderOpenOutline} />
+            <h3>{isSearchActive ? 'Zero matches' : 'Empty directory'}</h3>
             <p>
               {isSearchActive
-                ? 'Try relaxing your tag, text, or metadata filters, or switch search scope.'
-                : 'Right-click to create a new folder or file, or drop files here.'}
+                ? 'Relax your tag, text, or metadata filters, or switch scope.'
+                : 'Right-click to create a folder/file, or drop items here.'}
             </p>
             {isSearchActive && (
-              <IonButton size="small" fill="outline" onClick={onClearSearch}>
-                Clear Search
-              </IonButton>
+              <button type="button" className="ic-btn ic-btn-outline" onClick={onClearSearch}>
+                CLEAR QUERY
+              </button>
             )}
           </div>
         ) : viewMode === 'details' ? (
           <table className="ic-table">
             <thead>
               <tr>
-                <th style={{ width: showLocationCol ? '28%' : '34%' }} onClick={() => onToggleSort('name')}>
+                <th
+                  style={{ width: showLocationCol ? '29%' : '36%' }}
+                  onClick={() => onToggleSort('name')}
+                >
                   <span className="ic-th-inner">Name {renderSortIcon('name')}</span>
                 </th>
-                <th style={{ width: showLocationCol ? '22%' : '26%' }} onClick={() => onToggleSort('tags')}>
-                  <span className="ic-th-inner">Tags / Labels {renderSortIcon('tags')}</span>
+                <th
+                  style={{ width: showLocationCol ? '21%' : '26%' }}
+                  onClick={() => onToggleSort('tags')}
+                >
+                  <span className="ic-th-inner">Labels {renderSortIcon('tags')}</span>
                 </th>
                 {showLocationCol && (
                   <th style={{ width: '18%' }}>
                     <span className="ic-th-inner">Location</span>
                   </th>
                 )}
-                <th style={{ width: showLocationCol ? '14%' : '18%' }} onClick={() => onToggleSort('modifiedAt')}>
-                  <span className="ic-th-inner">Date Modified {renderSortIcon('modifiedAt')}</span>
+                <th
+                  style={{ width: showLocationCol ? '14%' : '18%' }}
+                  onClick={() => onToggleSort('modifiedAt')}
+                >
+                  <span className="ic-th-inner">Modified {renderSortIcon('modifiedAt')}</span>
                 </th>
                 <th style={{ width: '10%' }} onClick={() => onToggleSort('type')}>
                   <span className="ic-th-inner">Type {renderSortIcon('type')}</span>
                 </th>
-                <th style={{ width: '8%', textAlign: 'right' }} onClick={() => onToggleSort('size')}>
+                <th
+                  style={{ width: '10%', textAlign: 'right' }}
+                  onClick={() => onToggleSort('size')}
+                >
                   <span className="ic-th-inner" style={{ justifyContent: 'flex-end' }}>
                     Size {renderSortIcon('size')}
                   </span>
@@ -337,7 +446,12 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               </tr>
             </thead>
             <tbody>
-              {entries.map((entry) => {
+              {detailsVirtual.topPad > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={colCount} style={{ height: detailsVirtual.topPad, padding: 0, border: 'none' }} />
+                </tr>
+              )}
+              {detailsVirtual.slice.map((entry) => {
                 const isSelected = selectedPaths.has(entry.path);
                 const isCut = cutSet.has(entry.path);
                 const isDropTarget = dropFolderPath === entry.path;
@@ -347,8 +461,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 return (
                   <tr
                     key={entry.path}
-                    className={`ic-file-row ${isSelected ? 'is-selected' : ''} ${isCut ? 'is-cut' : ''
-                      } ${isDropTarget ? 'is-drop-target' : ''}`}
+                    className={`ic-file-row ${isSelected ? 'is-selected' : ''} ${
+                      isCut ? 'is-cut' : ''
+                    } ${isDropTarget ? 'is-drop-target' : ''}`}
                     draggable
                     onDragStart={(e) => handleDragStart(e, entry)}
                     onDragOver={(e) => {
@@ -371,7 +486,10 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       }
                     }}
                     onClick={(e) =>
-                      onSelectItem(entry.path, { ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey })
+                      onSelectItem(entry.path, {
+                        ctrlKey: e.ctrlKey || e.metaKey,
+                        shiftKey: e.shiftKey,
+                      })
                     }
                     onDoubleClick={() => onOpenEntry(entry)}
                     onContextMenu={(e) => {
@@ -385,13 +503,15 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   >
                     <td>
                       <div className="ic-name-cell" title={entry.path}>
-                        <IonIcon
+                        <Icon
                           icon={getCategoryIcon(entry.category)}
                           style={{ color: getCategoryColor(entry.category) }}
                         />
-                        <span className="ic-name-text">{entry.name}</span>
+                        <span className={`ic-name-text ${entry.isDirectory ? 'is-dir' : ''}`}>
+                          {entry.name}
+                        </span>
                         {hasNote && (
-                          <IonIcon
+                          <Icon
                             icon={documentTextOutline}
                             className="ic-note-indicator"
                             title={`Note: ${entry.metadata?.note}`}
@@ -405,11 +525,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                           <span
                             key={tag.id}
                             className="ic-tag-pill"
-                            style={{
-                              backgroundColor: tag.color,
-                              color: getContrastTextColor(tag.color),
-                              cursor: 'pointer',
-                            }}
+                            style={{ borderLeftColor: tag.color, cursor: 'pointer' }}
                             title={`Filter by "${tag.name}"`}
                             onClick={(e) => {
                               e.stopPropagation();
@@ -420,34 +536,37 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                           </span>
                         ))}
                         {entryTags.length > 3 && (
-                          <span className="ic-banner-pill" style={{ padding: '1px 5px', fontSize: 10 }}>
-                            +{entryTags.length - 3}
-                          </span>
+                          <span className="ic-count-badge">+{entryTags.length - 3}</span>
                         )}
                       </div>
                     </td>
                     {showLocationCol && (
-                      <td title={entry.parentDir} style={{ color: 'var(--ic-text-muted)', fontSize: 11.5 }}>
+                      <td className="ic-mono-cell" title={entry.parentDir}>
                         {entry.parentDir}
                       </td>
                     )}
-                    <td style={{ color: 'var(--ic-text-muted)', fontSize: 12 }}>
-                      {formatDate(entry.modifiedAt)}
-                    </td>
-                    <td style={{ color: 'var(--ic-text-muted)', fontSize: 12 }}>
-                      {getFileTypeLabel(entry)}
-                    </td>
-                    <td style={{ textAlign: 'right', color: 'var(--ic-text-muted)', fontSize: 12 }}>
-                      {entry.isDirectory ? '—' : formatBytes(entry.size)}
+                    <td className="ic-mono-cell">{formatDate(entry.modifiedAt)}</td>
+                    <td className="ic-mono-cell">{getFileTypeLabel(entry)}</td>
+                    <td className="ic-mono-cell" style={{ textAlign: 'right' }}>
+                      {entry.isDirectory ? 'DIR' : formatBytes(entry.size)}
                     </td>
                   </tr>
                 );
               })}
+              {detailsVirtual.bottomPad > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={colCount} style={{ height: detailsVirtual.bottomPad, padding: 0, border: 'none' }} />
+                </tr>
+              )}
             </tbody>
           </table>
         ) : (
           <div
-            className="ic-grid"
+            className="ic-grid-viewport"
+            style={{
+              paddingTop: 10 + gridVirtual.topPad,
+              paddingBottom: 10 + gridVirtual.bottomPad,
+            }}
             onClick={(e) => {
               if (e.target === e.currentTarget) onClearSelection();
             }}
@@ -458,124 +577,111 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               }
             }}
           >
-            {entries.map((entry) => {
-              const isSelected = selectedPaths.has(entry.path);
-              const isCut = cutSet.has(entry.path);
-              const isDropTarget = dropFolderPath === entry.path;
-              const entryTags = entry.metadata?.tags ?? [];
-              const showImg =
-                entry.category === 'image' && !brokenImages.has(entry.path);
+            <div
+              className="ic-grid"
+              style={{
+                gridTemplateColumns: `repeat(${gridVirtual.cols}, minmax(0, 1fr))`,
+              }}
+            >
+              {gridVirtual.slice.map((entry) => {
+                const isSelected = selectedPaths.has(entry.path);
+                const isCut = cutSet.has(entry.path);
+                const isDropTarget = dropFolderPath === entry.path;
+                const entryTags = entry.metadata?.tags ?? [];
+                const showImg =
+                  entry.category === 'image' && !brokenImages.has(entry.path);
 
-              return (
-                <div
-                  key={entry.path}
-                  className={`ic-grid-card ${isSelected ? 'is-selected' : ''} ${isCut ? 'is-cut' : ''
+                return (
+                  <div
+                    key={entry.path}
+                    className={`ic-grid-card ${isSelected ? 'is-selected' : ''} ${
+                      isCut ? 'is-cut' : ''
                     } ${isDropTarget ? 'is-drop-target' : ''}`}
-                  draggable
-                  onDragStart={(e) => handleDragStart(e, entry)}
-                  onDragOver={(e) => {
-                    if (!entry.isDirectory) return;
-                    if (!e.dataTransfer.types.includes('application/x-iclassify-paths')) return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'move';
-                    setDropFolderPath(entry.path);
-                  }}
-                  onDragLeave={() => {
-                    if (dropFolderPath === entry.path) setDropFolderPath(null);
-                  }}
-                  onDrop={(e) => {
-                    if (!entry.isDirectory) return;
-                    e.preventDefault();
-                    setDropFolderPath(null);
-                    const dragged = readDraggedPaths(e);
-                    if (dragged.length > 0 && !dragged.includes(entry.path)) {
-                      onDropFilesOnFolder(dragged, entry.path);
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, entry)}
+                    onDragOver={(e) => {
+                      if (!entry.isDirectory) return;
+                      if (!e.dataTransfer.types.includes('application/x-iclassify-paths')) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      setDropFolderPath(entry.path);
+                    }}
+                    onDragLeave={() => {
+                      if (dropFolderPath === entry.path) setDropFolderPath(null);
+                    }}
+                    onDrop={(e) => {
+                      if (!entry.isDirectory) return;
+                      e.preventDefault();
+                      setDropFolderPath(null);
+                      const dragged = readDraggedPaths(e);
+                      if (dragged.length > 0 && !dragged.includes(entry.path)) {
+                        onDropFilesOnFolder(dragged, entry.path);
+                      }
+                    }}
+                    onClick={(e) =>
+                      onSelectItem(entry.path, {
+                        ctrlKey: e.ctrlKey || e.metaKey,
+                        shiftKey: e.shiftKey,
+                      })
                     }
-                  }}
-                  onClick={(e) =>
-                    onSelectItem(entry.path, { ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey })
-                  }
-                  onDoubleClick={() => onOpenEntry(entry)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (!selectedPaths.has(entry.path)) {
-                      onSelectItem(entry.path, {});
-                    }
-                    onContextMenu(e, entry);
-                  }}
-                  title={entry.path}
-                >
-                  <div className="ic-grid-thumb">
-                    {showImg ? (
-                      <img
-                        src={buildPreviewUrl(entry.path)}
-                        alt={entry.name}
-                        loading="lazy"
-                        onError={() =>
-                          setBrokenImages((prev) => new Set(prev).add(entry.path))
-                        }
-                      />
-                    ) : (
-                      <IonIcon
-                        icon={getCategoryIcon(entry.category)}
-                        style={{ color: getCategoryColor(entry.category) }}
-                      />
-                    )}
+                    onDoubleClick={() => onOpenEntry(entry)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!selectedPaths.has(entry.path)) {
+                        onSelectItem(entry.path, {});
+                      }
+                      onContextMenu(e, entry);
+                    }}
+                    title={entry.path}
+                  >
+                    <div className="ic-grid-thumb">
+                      {showImg ? (
+                        <img
+                          src={buildPreviewUrl(entry.path)}
+                          alt={entry.name}
+                          loading="lazy"
+                          decoding="async"
+                          onError={() =>
+                            setBrokenImages((prev) => new Set(prev).add(entry.path))
+                          }
+                        />
+                      ) : (
+                        <Icon
+                          icon={getCategoryIcon(entry.category)}
+                          style={{ color: getCategoryColor(entry.category) }}
+                        />
+                      )}
+                    </div>
+                    <div className="ic-grid-name">{entry.name}</div>
+                    <div className="ic-grid-tags">
+                      {entryTags.slice(0, 2).map((tag) => (
+                        <span
+                          key={tag.id}
+                          className="ic-tag-pill"
+                          style={{
+                            borderLeftColor: tag.color,
+                            height: 15,
+                            fontSize: 9,
+                            padding: '0 4px',
+                          }}
+                        >
+                          {tag.name}
+                        </span>
+                      ))}
+                      {entryTags.length > 2 && (
+                        <span className="ic-count-badge" style={{ fontSize: 9, lineHeight: '13px' }}>
+                          +{entryTags.length - 2}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="ic-grid-name">{entry.name}</div>
-                  <div className="ic-grid-tags">
-                    {entryTags.slice(0, 2).map((tag) => (
-                      <span
-                        key={tag.id}
-                        className="ic-tag-pill"
-                        style={{
-                          backgroundColor: tag.color,
-                          color: getContrastTextColor(tag.color),
-                          fontSize: 10,
-                          padding: '1px 5px',
-                        }}
-                      >
-                        {tag.name}
-                      </span>
-                    ))}
-                    {entryTags.length > 2 && (
-                      <span className="ic-banner-pill" style={{ padding: '0 4px', fontSize: 10 }}>
-                        +{entryTags.length - 2}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
-
-      {/* Bottom Status Bar */}
-      <footer className="ic-statusbar">
-        <div className="ic-status-group">
-          <span>
-            {entries.length} {entries.length === 1 ? 'item' : 'items'}
-          </span>
-          {selectedPaths.size > 0 && (
-            <span>
-              {selectedPaths.size} selected
-              {totalSelectedBytes > 0 ? ` (${formatBytes(totalSelectedBytes)})` : ''}
-            </span>
-          )}
-          {clipboard && (
-            <span style={{ color: 'var(--ic-accent)', fontWeight: 600 }}>
-              Clipboard: {clipboard.paths.length} {clipboard.mode === 'cut' ? 'cut' : 'copied'}
-            </span>
-          )}
-        </div>
-        <div className="ic-status-group">
-          <span title={`Metadata stored in NTFS stream :${adsStreamName ?? 'iclassify.meta'}, folder sidecar .iclassify.meta.json (for FAT32/exFAT), and local ${backendName ?? 'index'} database`}>
-            NTFS ADS / Sidecar + {backendName === 'sqlite' ? 'SQLite' : backendName === 'json' ? 'JSON' : 'Index'}
-          </span>
-        </div>
-      </footer>
     </main>
   );
 };

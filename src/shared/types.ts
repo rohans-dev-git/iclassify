@@ -135,6 +135,11 @@ export interface BulkTagResult {
   adsWarnings: string[];
 }
 
+export interface MemoryStats {
+  mainRssBytes: number;
+  mainHeapBytes: number;
+}
+
 export interface AppInfo {
   backendName: 'sqlite' | 'json';
   adsStreamName: string;
@@ -144,6 +149,7 @@ export interface AppInfo {
 
 export interface IClassifyApi {
   getAppInfo(): Promise<AppInfo>;
+  getMemoryStats(): Promise<MemoryStats>;
   getQuickAccess(): Promise<QuickAccessItem[]>;
   getDrives(): Promise<DriveInfo[]>;
   listDirectory(dirPath: string, options?: { showHidden?: boolean }): Promise<FileEntry[]>;

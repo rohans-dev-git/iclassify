@@ -119,4 +119,17 @@ describe('FileSystemService', () => {
     const drives = await fsService.getDrives();
     expect(drives.length).toBeGreaterThan(0);
   });
+
+  it('lists 120+ files accurately with bounded concurrency', async () => {
+    const bulkDir = path.join(workDir, 'many-files');
+    fs.mkdirSync(bulkDir);
+    const total = 125;
+    for (let i = 0; i < total; i += 1) {
+      fs.writeFileSync(path.join(bulkDir, `item-${String(i).padStart(3, '0')}.txt`), 'x', 'utf8');
+    }
+    const entries = await fsService.listDirectory(bulkDir);
+    expect(entries).toHaveLength(total);
+    expect(entries[0].name).toBe('item-000.txt');
+    expect(entries[total - 1].name).toBe('item-124.txt');
+  });
 });

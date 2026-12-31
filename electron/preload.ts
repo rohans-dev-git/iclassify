@@ -3,6 +3,7 @@ import type { IClassifyApi, MetadataSearchQuery } from '../src/shared/types';
 
 const api: IClassifyApi = {
   getAppInfo: () => ipcRenderer.invoke('app:get-info'),
+  getMemoryStats: () => ipcRenderer.invoke('app:get-memory'),
   getQuickAccess: () => ipcRenderer.invoke('fs:get-quick-access'),
   getDrives: () => ipcRenderer.invoke('fs:get-drives'),
   listDirectory: (dirPath: string, options?: { showHidden?: boolean }) =>

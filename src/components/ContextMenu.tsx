@@ -1,5 +1,4 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { IonIcon } from '@ionic/react';
 import {
   clipboardOutline,
   copyOutline,
@@ -13,7 +12,7 @@ import {
   trashOutline,
 } from 'ionicons/icons';
 import type { FileEntry, TagItem } from '../shared/types';
-import { getContrastTextColor } from '../utils/formatters';
+import { Icon } from './Icon';
 
 export interface ContextMenuState {
   x: number;
@@ -121,9 +120,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             onClose();
           }}
         >
-          <IonIcon icon={openOutline} />
+          <Icon icon={openOutline} />
           <span>Open</span>
-          <span className="ic-menu-shortcut">Enter</span>
+          <span className="ic-menu-shortcut">ENTER</span>
         </button>
       )}
 
@@ -135,7 +134,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           onClose();
         }}
       >
-        <IonIcon icon={folderOpenOutline} />
+        <Icon icon={folderOpenOutline} />
         <span>Reveal in Explorer</span>
       </button>
 
@@ -148,7 +147,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             onClose();
           }}
         >
-          <IonIcon icon={terminalOutline} />
+          <Icon icon={terminalOutline} />
           <span>Open Terminal Here</span>
         </button>
       )}
@@ -167,22 +166,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                   key={tag.id}
                   type="button"
                   className={`ic-toggle-tag-btn ${allHave ? 'is-active' : ''}`}
-                  style={
-                    allHave
-                      ? {
-                        backgroundColor: tag.color,
-                        color: getContrastTextColor(tag.color),
-                      }
-                      : undefined
-                  }
+                  style={{ borderLeftColor: tag.color }}
                   onClick={() => {
                     onToggleTag(targetPaths, tag.id, !allHave);
                     onClose();
                   }}
                 >
-                  {!allHave && (
-                    <span className="ic-tag-dot" style={{ backgroundColor: tag.color, width: 8, height: 8 }} />
-                  )}
                   {tag.name}
                 </button>
               );
@@ -202,9 +191,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           onClose();
         }}
       >
-        <IonIcon icon={cutOutline} />
+        <Icon icon={cutOutline} />
         <span>Cut</span>
-        <span className="ic-menu-shortcut">Ctrl+X</span>
+        <span className="ic-menu-shortcut">^X</span>
       </button>
 
       <button
@@ -216,9 +205,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           onClose();
         }}
       >
-        <IonIcon icon={copyOutline} />
+        <Icon icon={copyOutline} />
         <span>Copy</span>
-        <span className="ic-menu-shortcut">Ctrl+C</span>
+        <span className="ic-menu-shortcut">^C</span>
       </button>
 
       <button
@@ -230,9 +219,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           onClose();
         }}
       >
-        <IonIcon icon={clipboardOutline} />
+        <Icon icon={clipboardOutline} />
         <span>Paste</span>
-        <span className="ic-menu-shortcut">Ctrl+V</span>
+        <span className="ic-menu-shortcut">^V</span>
       </button>
 
       {isSingle && (
@@ -244,7 +233,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             onClose();
           }}
         >
-          <IonIcon icon={createOutline} />
+          <Icon icon={createOutline} />
           <span>Rename</span>
           <span className="ic-menu-shortcut">F2</span>
         </button>
@@ -259,9 +248,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           onClose();
         }}
       >
-        <IonIcon icon={trashOutline} />
+        <Icon icon={trashOutline} />
         <span>Delete</span>
-        <span className="ic-menu-shortcut">Del</span>
+        <span className="ic-menu-shortcut">DEL</span>
       </button>
 
       <div className="ic-menu-sep" />
@@ -274,7 +263,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           onClose();
         }}
       >
-        <IonIcon icon={linkOutline} />
+        <Icon icon={linkOutline} />
         <span>Copy Path</span>
       </button>
 
@@ -287,7 +276,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             onClose();
           }}
         >
-          <IonIcon icon={informationCircleOutline} />
+          <Icon icon={informationCircleOutline} />
           <span>Properties</span>
         </button>
       )}

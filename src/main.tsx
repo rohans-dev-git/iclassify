@@ -2,19 +2,20 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { setupIonicReact } from '@ionic/react';
 
-/* Core Ionic CSS */
+/* Self-hosted variable fonts (only Latin woff2 subsets load via unicode-range) */
+import '@fontsource-variable/geist';
+import '@fontsource-variable/jetbrains-mono';
+
+/* Minimal Ionic core CSS */
 import '@ionic/react/css/core.css';
 import '@ionic/react/css/normalize.css';
-import '@ionic/react/css/structure.css';
-import '@ionic/react/css/typography.css';
-import '@ionic/react/css/palettes/dark.class.css';
 
-/* App Theme & Layout */
+/* Futuristic Linux tiling theme */
 import './theme/variables.css';
 import './styles/app.css';
 import { App } from './App';
 
-setupIonicReact({ mode: 'md' });
+setupIonicReact({ mode: 'md', animated: false });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

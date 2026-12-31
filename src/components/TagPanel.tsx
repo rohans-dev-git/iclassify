@@ -1,14 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  IonBadge,
-  IonButton,
-  IonIcon,
-  IonSegment,
-  IonSegmentButton,
-  IonSpinner,
-  IonTextarea,
-} from '@ionic/react';
-import {
   addOutline,
   checkmarkCircleOutline,
   closeOutline,
@@ -37,9 +28,9 @@ import {
   formatDate,
   getCategoryColor,
   getCategoryIcon,
-  getContrastTextColor,
   getFileTypeLabel,
 } from '../utils/formatters';
+import { Icon } from './Icon';
 
 interface TagPanelProps {
   width: number;
@@ -89,38 +80,31 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
   const singleEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
   const inspectPath = isMulti ? '' : (singleEntry?.path ?? currentDir);
 
-  // Loaded metadata for current folder when nothing is selected
   const [folderMeta, setFolderMeta] = useState<FileMetadata | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteDirty, setNoteDirty] = useState(false);
 
-  // Quick-add tag input
   const [tagInput, setTagInput] = useState('');
-  const [newInlineColor, setNewInlineColor] = useState<string>(TAG_COLOR_PALETTE[6]);
+  const [newInlineColor, setNewInlineColor] = useState<string>(TAG_COLOR_PALETTE[5]);
 
-  // Custom metadata field draft
   const [fieldKeyDraft, setFieldKeyDraft] = useState('');
   const [fieldValDraft, setFieldValDraft] = useState('');
 
-  // Text preview state
   const [textPreview, setTextPreview] = useState<string | null>(null);
   const [textPreviewTruncated, setTextPreviewTruncated] = useState(false);
   const [textPreviewLoading, setTextPreviewLoading] = useState(false);
   const [textPreviewError, setTextPreviewError] = useState<string | null>(null);
   const [previewImgBroken, setPreviewImgBroken] = useState(false);
 
-  // All Labels tab create form
   const [createName, setCreateName] = useState('');
   const [createColor, setCreateColor] = useState<string>(TAG_COLOR_PALETTE[0]);
   const [createDesc, setCreateDesc] = useState('');
 
-  // Search tab local draft synced with active search query
   const [searchDraft, setSearchDraft] = useState<MetadataSearchQuery>(props.searchQuery);
   useEffect(() => {
     setSearchDraft(props.searchQuery);
   }, [props.searchQuery]);
 
-  // Load folder metadata when inspecting current folder
   useEffect(() => {
     let active = true;
     if (isMulti || singleEntry || !currentDir || !window.iclassify) {
@@ -141,7 +125,6 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
       ? singleEntry.metadata
       : folderMeta;
 
-  // Reset note draft & preview when target changes
   useEffect(() => {
     setNoteDraft(activeMeta?.note ?? '');
     setNoteDirty(false);
@@ -151,7 +134,6 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
     setTextPreviewTruncated(false);
   }, [inspectPath]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sync note draft if backend metadata updates externally while not dirty
   useEffect(() => {
     if (!noteDirty) {
       setNoteDraft(activeMeta?.note ?? '');
@@ -283,7 +265,6 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
 
   const customFieldEntries = Object.entries(activeMeta?.customFields ?? {});
 
-  // For multi-select tag states
   const multiTagState = useMemo(() => {
     const map = new Map<string, 'all' | 'some' | 'none'>();
     if (!isMulti) return map;
@@ -298,42 +279,93 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
     return map;
   }, [isMulti, selectedEntries, tags]);
 
+  const renderSyncBadge = (meta: FileMetadata, marginTopAuto?: boolean) => {
+    const source = meta.syncSource ?? (meta.adsSynced ? 'ads' : 'local');
+    const badgeClass =
+      source === 'ads'
+        ? 'is-synced'
+        : source === 'sidecar'
+          ? 'is-sidecar'
+          : 'is-local';
+    const label =
+      source === 'ads'
+        ? 'NTFS ADS SYNCED'
+        : source === 'sidecar'
+          ? 'USB SIDECAR SYNCED'
+          : 'LOCAL INDEX ONLY';
+    const tooltip =
+      source === 'ads'
+        ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
+        : source === 'sidecar'
+          ? 'Metadata saved portably in folder sidecar (.iclassify.meta.json) for FAT32 / exFAT USB drives'
+          : 'Metadata indexed locally (both NTFS ADS and folder sidecar writes were unavailable)';
+    return (
+      <div
+        className={`ic-sync-badge ${badgeClass}`}
+        style={marginTopAuto ? { marginTop: 'auto' } : undefined}
+        title={tooltip}
+      >
+        <Icon
+          icon={source === 'local' ? warningOutline : checkmarkCircleOutline}
+          style={{ fontSize: 12 }}
+        />
+        {label}
+      </div>
+    );
+  };
+
   return (
-    <aside className="ic-tag-panel" style={{ width: props.width }}>
+    <aside className="ic-tag-panel ic-tile" style={{ width: props.width }}>
+      <div className="ic-tile-header">
+        <span>03 // METADATA</span>
+        <span className="ic-tile-header-meta">{tags.length} LABELS</span>
+      </div>
+
       <div className="ic-tag-panel-header">
         <div className="ic-tag-panel-title-row">
           <h2 className="ic-tag-panel-title">
-            <IonIcon icon={pricetagsOutline} color="primary" />
+            <Icon icon={pricetagsOutline} style={{ color: 'var(--ic-accent)', fontSize: 13 }} />
             Tags &amp; Labels
           </h2>
-          <IonBadge className="ic-sidebar-badge">{tags.length}</IonBadge>
+          <span className="ic-count-badge">{tags.length}</span>
         </div>
 
-        <IonSegment
-          className="ic-panel-segment"
-          value={tab}
-          onIonChange={(e) => {
-            const val = e.detail.value as TagPanelTab | undefined;
-            if (val) onTabChange(val);
-          }}
-        >
-          <IonSegmentButton value="inspector">Inspector</IonSegmentButton>
-          <IonSegmentButton value="labels">All Labels</IonSegmentButton>
-          <IonSegmentButton value="search">Search</IonSegmentButton>
-        </IonSegment>
+        <div className="ic-seg" style={{ width: '100%' }}>
+          <button
+            type="button"
+            className={`ic-seg-btn ${tab === 'inspector' ? 'is-active' : ''}`}
+            onClick={() => onTabChange('inspector')}
+          >
+            INSPECT
+          </button>
+          <button
+            type="button"
+            className={`ic-seg-btn ${tab === 'labels' ? 'is-active' : ''}`}
+            onClick={() => onTabChange('labels')}
+          >
+            LABELS
+          </button>
+          <button
+            type="button"
+            className={`ic-seg-btn ${tab === 'search' ? 'is-active' : ''}`}
+            onClick={() => onTabChange('search')}
+          >
+            SEARCH
+          </button>
+        </div>
       </div>
 
       <div className="ic-tag-panel-body ic-scroll">
         {/* === INSPECTOR TAB === */}
         {tab === 'inspector' && (
           <>
-            {/* Assigned Tags (Single or Multi-select legend) */}
+            {/* Assigned Labels at TOP */}
             <div className="ic-section-block">
               <div className="ic-section-label">
                 <span>{isMulti ? 'Bulk Labels' : 'Assigned Labels'}</span>
                 {isMulti && (
-                  <span style={{ fontWeight: 500, textTransform: 'none', fontSize: 10.5 }}>
-                    Solid = All · Dashed = Some
+                  <span style={{ fontWeight: 500, textTransform: 'none', fontSize: 9.5 }}>
+                    SOLID=ALL // DASH=SOME
                   </span>
                 )}
               </div>
@@ -341,18 +373,15 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
               {!isMulti && (
                 <div className="ic-chip-wrap">
                   {(activeMeta?.tags ?? []).length === 0 ? (
-                    <span style={{ fontSize: 12, color: 'var(--ic-text-muted)' }}>
-                      No labels assigned yet.
+                    <span style={{ fontSize: 11, color: 'var(--ic-text-muted)', fontFamily: 'var(--ic-font-mono)' }}>
+                      none assigned
                     </span>
                   ) : (
                     activeMeta?.tags.map((tag) => (
                       <span
                         key={tag.id}
                         className="ic-tag-pill"
-                        style={{
-                          backgroundColor: tag.color,
-                          color: getContrastTextColor(tag.color),
-                        }}
+                        style={{ borderLeftColor: tag.color }}
                       >
                         {tag.name}
                         <button
@@ -360,7 +389,7 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                           onClick={() => void handleToggleTagOnSelection(tag.id)}
                           title={`Remove "${tag.name}"`}
                         >
-                          <IonIcon icon={closeOutline} style={{ fontSize: 13 }} />
+                          <Icon icon={closeOutline} style={{ fontSize: 11 }} />
                         </button>
                       </span>
                     ))
@@ -368,11 +397,10 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                 </div>
               )}
 
-              {/* Quick-add / Create tag */}
               <input
                 type="text"
                 className="ic-quick-input"
-                placeholder="Add or create label…"
+                placeholder="add or create label..."
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -405,19 +433,27 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                         setTagInput('');
                       }}
                     >
-                      <span className="ic-tag-dot" style={{ backgroundColor: tag.color }} />
+                      <span className="ic-tag-bar-dot" style={{ backgroundColor: tag.color }} />
                       <span>{tag.name}</span>
                     </button>
                   ))}
                   {!exactTagExists && (
-                    <div style={{ padding: '6px 8px', borderTop: filteredSuggestions.length > 0 ? '1px solid var(--ic-border)' : 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div
+                      style={{
+                        padding: '6px 8px',
+                        borderTop: filteredSuggestions.length > 0 ? '1px solid var(--ic-border)' : 'none',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
                       <div className="ic-swatch-row">
                         {TAG_COLOR_PALETTE.slice(0, 8).map((c) => (
                           <button
                             key={c}
                             type="button"
                             className={`ic-swatch ${newInlineColor === c ? 'is-selected' : ''}`}
-                            style={{ backgroundColor: c, width: 16, height: 16 }}
+                            style={{ backgroundColor: c }}
                             onClick={() => setNewInlineColor(c)}
                           />
                         ))}
@@ -425,18 +461,17 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                       <button
                         type="button"
                         className="ic-suggestion-item"
-                        style={{ padding: '3px 0', color: 'var(--ic-accent)', fontWeight: 600 }}
+                        style={{ padding: '2px 0', color: 'var(--ic-accent)', fontWeight: 600 }}
                         onClick={() => void handleInlineCreateAndAssign()}
                       >
-                        <IonIcon icon={addOutline} />
-                        Create &amp; apply &ldquo;{tagInput.trim()}&rdquo;
+                        <Icon icon={addOutline} />
+                        create &amp; apply &ldquo;{tagInput.trim()}&rdquo;
                       </button>
                     </div>
                   )}
                 </div>
               )}
 
-              {/* One-click toggle grid */}
               <div className="ic-chip-wrap" style={{ marginTop: 2 }}>
                 {tags.map((tag) => {
                   const state = isMulti
@@ -448,16 +483,10 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                     <button
                       key={tag.id}
                       type="button"
-                      className={`ic-toggle-tag-btn ${state === 'all' ? 'is-active' : state === 'some' ? 'is-partial' : ''
-                        }`}
-                      style={
-                        state === 'all'
-                          ? {
-                            backgroundColor: tag.color,
-                            color: getContrastTextColor(tag.color),
-                          }
-                          : undefined
-                      }
+                      className={`ic-toggle-tag-btn ${
+                        state === 'all' ? 'is-active' : state === 'some' ? 'is-partial' : ''
+                      }`}
+                      style={{ borderLeftColor: tag.color }}
                       onClick={() => void handleToggleTagOnSelection(tag.id)}
                       title={
                         state === 'all'
@@ -467,12 +496,6 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                             : `Click to add "${tag.name}"`
                       }
                     >
-                      {state !== 'all' && (
-                        <span
-                          className="ic-tag-dot"
-                          style={{ backgroundColor: tag.color, width: 8, height: 8 }}
-                        />
-                      )}
                       {tag.name}
                     </button>
                   );
@@ -480,7 +503,7 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
               </div>
             </div>
 
-            {/* Metadata Notes (Single / Folder only) */}
+            {/* Metadata Notes */}
             {!isMulti && inspectPath && (
               <div className="ic-section-block">
                 <div className="ic-section-label">
@@ -488,35 +511,27 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                   {noteDirty && (
                     <button
                       type="button"
+                      className="ic-btn"
+                      style={{ height: 18, fontSize: 9.5, color: 'var(--ic-accent)' }}
                       onClick={() => {
                         setNoteDirty(false);
                         void saveMetadata({ note: noteDraft });
                       }}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: 'var(--ic-accent)',
-                        fontSize: 11,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        padding: 0,
-                      }}
                     >
-                      Save
+                      SAVE
                     </button>
                   )}
                 </div>
-                <IonTextarea
+                <textarea
                   className="ic-textarea"
                   rows={3}
-                  autoGrow
-                  placeholder="Write searchable notes or context about this file…"
+                  placeholder="searchable notes or context..."
                   value={noteDraft}
-                  onIonInput={(e) => {
-                    setNoteDraft(e.detail.value ?? '');
+                  onChange={(e) => {
+                    setNoteDraft(e.target.value);
                     setNoteDirty(true);
                   }}
-                  onIonBlur={() => {
+                  onBlur={() => {
                     if (noteDirty) {
                       setNoteDirty(false);
                       void saveMetadata({ note: noteDraft });
@@ -526,10 +541,10 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
               </div>
             )}
 
-            {/* Custom Key-Value Metadata Fields (Single / Folder only) */}
+            {/* Custom Key-Value Metadata Fields */}
             {!isMulti && inspectPath && (
               <div className="ic-section-block">
-                <div className="ic-section-label">Custom Metadata Fields</div>
+                <div className="ic-section-label">Custom Fields</div>
                 {customFieldEntries.map(([k, v]) => (
                   <div key={k} className="ic-kv-display">
                     <span className="ic-kv-key" title={k}>
@@ -540,18 +555,12 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                     </span>
                     <button
                       type="button"
+                      className="ic-icon-btn"
+                      style={{ width: 16, height: 16, fontSize: 12 }}
                       onClick={() => void handleRemoveCustomField(k)}
                       title={`Remove "${k}"`}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: 'var(--ic-text-muted)',
-                        cursor: 'pointer',
-                        padding: 0,
-                        display: 'inline-flex',
-                      }}
                     >
-                      <IonIcon icon={closeOutline} style={{ fontSize: 14 }} />
+                      <Icon icon={closeOutline} />
                     </button>
                   </div>
                 ))}
@@ -560,14 +569,14 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                   <input
                     type="text"
                     className="ic-quick-input"
-                    placeholder="Key (e.g. Client)"
+                    placeholder="key"
                     value={fieldKeyDraft}
                     onChange={(e) => setFieldKeyDraft(e.target.value)}
                   />
                   <input
                     type="text"
                     className="ic-quick-input"
-                    placeholder="Value (e.g. Acme)"
+                    placeholder="value"
                     value={fieldValDraft}
                     onChange={(e) => setFieldValDraft(e.target.value)}
                     onKeyDown={(e) => {
@@ -576,20 +585,21 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                       }
                     }}
                   />
-                  <IonButton
-                    size="small"
-                    fill="solid"
+                  <button
+                    type="button"
+                    className="ic-btn ic-btn-primary"
+                    style={{ height: 26, width: 26, padding: 0 }}
                     disabled={!fieldKeyDraft.trim()}
                     onClick={() => void handleAddCustomField()}
-                    style={{ height: 30, minHeight: 30, margin: 0, '--padding-start': '8px', '--padding-end': '8px' }}
+                    title="Add field"
                   >
-                    <IonIcon icon={addOutline} slot="icon-only" />
-                  </IonButton>
+                    <Icon icon={addOutline} />
+                  </button>
                 </div>
               </div>
             )}
 
-            {/* Preview / Selection Details (bottom) */}
+            {/* Preview / Open · Explorer · Info Card at BOTTOM (only when 1+ items selected) */}
             {(isMulti || singleEntry) && (
               <div className="ic-preview-card" style={{ marginTop: 'auto' }}>
                 {isMulti ? (
@@ -598,7 +608,7 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                       {selectedEntries.length} items selected
                     </div>
                     <p className="ic-preview-path">
-                      Toggle labels above to add or remove them across all selected files and folders.
+                      Toggle labels above to batch add or remove across selected entries.
                     </p>
                   </>
                 ) : singleEntry ? (
@@ -608,10 +618,11 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                         <img
                           src={buildPreviewUrl(singleEntry.path)}
                           alt={singleEntry.name}
+                          decoding="async"
                           onError={() => setPreviewImgBroken(true)}
                         />
                       ) : (
-                        <IonIcon
+                        <Icon
                           icon={getCategoryIcon(singleEntry.category)}
                           style={{ color: getCategoryColor(singleEntry.category) }}
                         />
@@ -624,62 +635,56 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                       {!singleEntry.isDirectory && <span>{formatBytes(singleEntry.size)}</span>}
                       <span>{formatDate(singleEntry.modifiedAt)}</span>
                     </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <IonButton
-                        size="small"
-                        fill="outline"
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="ic-btn ic-btn-outline"
                         onClick={() => props.onOpenEntry(singleEntry)}
-                        style={{ height: 26, minHeight: 26, fontSize: 11.5, textTransform: 'none', margin: 0 }}
                       >
-                        <IonIcon icon={openOutline} slot="start" />
-                        Open
-                      </IonButton>
-                      <IonButton
-                        size="small"
-                        fill="clear"
+                        <Icon icon={openOutline} style={{ fontSize: 12 }} />
+                        OPEN
+                      </button>
+                      <button
+                        type="button"
+                        className="ic-btn"
                         onClick={() => props.onRevealPath(singleEntry.path)}
-                        style={{ height: 26, minHeight: 26, fontSize: 11.5, textTransform: 'none', margin: 0 }}
                       >
-                        <IonIcon icon={folderOpenOutline} slot="start" />
-                        Explorer
-                      </IonButton>
-                      <IonButton
-                        size="small"
-                        fill="clear"
+                        <Icon icon={folderOpenOutline} style={{ fontSize: 12 }} />
+                        EXPLORER
+                      </button>
+                      <button
+                        type="button"
+                        className="ic-btn"
                         onClick={() => props.onOpenProperties(singleEntry.path)}
-                        style={{ height: 26, minHeight: 26, fontSize: 11.5, textTransform: 'none', margin: 0 }}
                       >
-                        <IonIcon icon={informationCircleOutline} slot="start" />
-                        Info
-                      </IonButton>
+                        <Icon icon={informationCircleOutline} style={{ fontSize: 12 }} />
+                        INFO
+                      </button>
                     </div>
                     {canTextPreview && (
                       <div>
                         {textPreview === null ? (
-                          <IonButton
-                            size="small"
-                            fill="clear"
+                          <button
+                            type="button"
+                            className="ic-btn"
                             onClick={handleLoadTextPreview}
                             disabled={textPreviewLoading}
-                            style={{ height: 24, minHeight: 24, fontSize: 11, textTransform: 'none', margin: 0 }}
+                            style={{ fontSize: 10 }}
                           >
-                            {textPreviewLoading ? (
-                              <IonSpinner name="crescent" style={{ width: 12, height: 12, marginRight: 5 }} />
-                            ) : null}
-                            Load text preview
-                          </IonButton>
+                            {textPreviewLoading ? 'LOADING...' : 'READ TEXT PREVIEW'}
+                          </button>
                         ) : (
                           <>
                             <pre className="ic-text-preview-box">{textPreview || '(empty file)'}</pre>
                             {textPreviewTruncated && (
-                              <div style={{ fontSize: 10.5, color: 'var(--ic-text-muted)', marginTop: 2 }}>
-                                Preview truncated at 64 KB
+                              <div style={{ fontSize: 10, color: 'var(--ic-text-muted)', marginTop: 2, fontFamily: 'var(--ic-font-mono)' }}>
+                                truncated at 64 KB
                               </div>
                             )}
                           </>
                         )}
                         {textPreviewError && (
-                          <div style={{ fontSize: 11, color: 'var(--ic-text-muted)' }}>
+                          <div style={{ fontSize: 10.5, color: 'var(--ic-text-muted)', fontFamily: 'var(--ic-font-mono)' }}>
                             {textPreviewError}
                           </div>
                         )}
@@ -688,71 +693,11 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                   </>
                 ) : null}
 
-                {!isMulti && activeMeta && (() => {
-                  const source = activeMeta.syncSource ?? (activeMeta.adsSynced ? 'ads' : 'local');
-                  const badgeClass =
-                    source === 'ads'
-                      ? 'is-synced'
-                      : source === 'sidecar'
-                        ? 'is-sidecar'
-                        : 'is-local';
-                  const label =
-                    source === 'ads'
-                      ? 'NTFS ADS Synced'
-                      : source === 'sidecar'
-                        ? 'USB Sidecar Synced'
-                        : 'Local Index Only';
-                  const tooltip =
-                    source === 'ads'
-                      ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
-                      : source === 'sidecar'
-                        ? 'Metadata saved portably in folder sidecar (.iclassify.meta.json) for FAT32 / exFAT USB drives'
-                        : 'Metadata indexed locally (both NTFS ADS and folder sidecar writes were unavailable)';
-                  return (
-                    <div className={`ic-sync-badge ${badgeClass}`} title={tooltip}>
-                      <IonIcon
-                        icon={source === 'local' ? warningOutline : checkmarkCircleOutline}
-                      />
-                      {label}
-                    </div>
-                  );
-                })()}
+                {!isMulti && activeMeta && renderSyncBadge(activeMeta)}
               </div>
             )}
 
-            {!isMulti && !singleEntry && activeMeta && (() => {
-              const source = activeMeta.syncSource ?? (activeMeta.adsSynced ? 'ads' : 'local');
-              const badgeClass =
-                source === 'ads'
-                  ? 'is-synced'
-                  : source === 'sidecar'
-                    ? 'is-sidecar'
-                    : 'is-local';
-              const label =
-                source === 'ads'
-                  ? 'NTFS ADS Synced'
-                  : source === 'sidecar'
-                    ? 'USB Sidecar Synced'
-                    : 'Local Index Only';
-              const tooltip =
-                source === 'ads'
-                  ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
-                  : source === 'sidecar'
-                    ? 'Metadata saved portably in folder sidecar (.iclassify.meta.json) for FAT32 / exFAT USB drives'
-                    : 'Metadata indexed locally (both NTFS ADS and folder sidecar writes were unavailable)';
-              return (
-                <div
-                  className={`ic-sync-badge ${badgeClass}`}
-                  style={{ marginTop: 'auto' }}
-                  title={tooltip}
-                >
-                  <IonIcon
-                    icon={source === 'local' ? warningOutline : checkmarkCircleOutline}
-                  />
-                  {label}
-                </div>
-              );
-            })()}
+            {!isMulti && !singleEntry && activeMeta && renderSyncBadge(activeMeta, true)}
           </>
         )}
 
@@ -760,18 +705,18 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
         {tab === 'labels' && (
           <>
             <form className="ic-preview-card" onSubmit={(e) => void handleCreateLabelFromTab(e)}>
-              <div className="ic-section-label">Create New Label</div>
+              <div className="ic-section-label">Create Label</div>
               <input
                 type="text"
                 className="ic-quick-input"
-                placeholder="Label name (e.g. Tax 2026)"
+                placeholder="label name (e.g. tax-2026)"
                 value={createName}
                 onChange={(e) => setCreateName(e.target.value)}
               />
               <input
                 type="text"
                 className="ic-quick-input"
-                placeholder="Optional description"
+                placeholder="optional description"
                 value={createDesc}
                 onChange={(e) => setCreateDesc(e.target.value)}
               />
@@ -786,28 +731,27 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                   />
                 ))}
               </div>
-              <IonButton
+              <button
                 type="submit"
-                size="small"
-                expand="block"
+                className="ic-btn ic-btn-primary"
+                style={{ width: '100%', height: 26 }}
                 disabled={!createName.trim()}
-                style={{ height: 30, minHeight: 30, textTransform: 'none', margin: 0 }}
               >
-                <IonIcon icon={addOutline} slot="start" />
-                Create Label
-              </IonButton>
+                <Icon icon={addOutline} />
+                CREATE LABEL
+              </button>
             </form>
 
             <div className="ic-section-block">
-              <div className="ic-section-label">All Labels ({tags.length})</div>
+              <div className="ic-section-label">Registry ({tags.length})</div>
               {tags.length === 0 ? (
-                <div style={{ fontSize: 12, color: 'var(--ic-text-muted)' }}>
-                  No labels created yet.
+                <div style={{ fontSize: 11, color: 'var(--ic-text-muted)', fontFamily: 'var(--ic-font-mono)' }}>
+                  no labels created
                 </div>
               ) : (
                 tags.map((tag) => (
                   <div key={tag.id} className="ic-label-card">
-                    <span className="ic-tag-dot" style={{ backgroundColor: tag.color }} />
+                    <span className="ic-tag-bar-dot" style={{ backgroundColor: tag.color }} />
                     <div
                       className="ic-label-card-info"
                       onClick={() => props.onFilterByTag(tag.id)}
@@ -815,69 +759,67 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                     >
                       <div className="ic-label-card-name">
                         <span>{tag.name}</span>
-                        <IonBadge className="ic-sidebar-badge">{tag.fileCount ?? 0}</IonBadge>
+                        <span className="ic-count-badge">{tag.fileCount ?? 0}</span>
                       </div>
                       {tag.description && (
                         <div className="ic-label-card-desc">{tag.description}</div>
                       )}
                     </div>
-                    <IonButton
-                      fill="clear"
-                      size="small"
+                    <button
+                      type="button"
                       className="ic-icon-btn"
                       onClick={() => props.onEditTagModal(tag)}
                       title="Edit label"
                     >
-                      <IonIcon icon={createOutline} slot="icon-only" />
-                    </IonButton>
-                    <IonButton
-                      fill="clear"
-                      size="small"
-                      color="danger"
-                      className="ic-icon-btn"
+                      <Icon icon={createOutline} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ic-icon-btn is-danger"
                       onClick={() => props.onDeleteTagConfirm(tag)}
                       title="Delete label"
                     >
-                      <IonIcon icon={trashOutline} slot="icon-only" />
-                    </IonButton>
+                      <Icon icon={trashOutline} />
+                    </button>
                   </div>
                 ))
               )}
             </div>
 
-            <div className="ic-section-block" style={{ marginTop: 'auto', paddingTop: 8, borderTop: '1px solid var(--ic-border)' }}>
-              <IonButton
-                fill="outline"
-                size="small"
-                expand="block"
+            <div
+              className="ic-section-block"
+              style={{ marginTop: 'auto', paddingTop: 8, borderTop: '1px solid var(--ic-border)' }}
+            >
+              <button
+                type="button"
+                className="ic-btn ic-btn-outline"
+                style={{ width: '100%', height: 26 }}
                 onClick={props.onSyncAds}
-                style={{ height: 30, minHeight: 30, textTransform: 'none', margin: 0 }}
               >
-                <IonIcon icon={syncOutline} slot="start" />
-                Sync Folder NTFS Tags
-              </IonButton>
-              <IonButton
-                fill="clear"
-                size="small"
-                expand="block"
+                <Icon icon={syncOutline} />
+                SYNC FOLDER METADATA
+              </button>
+              <button
+                type="button"
+                className="ic-btn"
+                style={{ width: '100%', height: 24, color: 'var(--ic-text-muted)' }}
                 onClick={props.onPruneMissing}
-                style={{ height: 28, minHeight: 28, textTransform: 'none', margin: 0, color: 'var(--ic-text-muted)' }}
               >
-                Prune Missing Paths
-              </IonButton>
+                PRUNE MISSING PATHS
+              </button>
             </div>
           </>
         )}
 
         {/* === SEARCH TAB === */}
         {tab === 'search' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
             <div className="ic-section-block">
-              <div className="ic-section-label">Search Text</div>
+              <div className="ic-section-label">Query Text</div>
               <input
                 type="text"
                 className="ic-quick-input"
-                placeholder="Matches filename, tags, notes & fields…"
+                placeholder="filename, tags, notes, fields..."
                 value={searchDraft.text ?? ''}
                 onChange={(e) => setSearchDraft((prev) => ({ ...prev, text: e.target.value }))}
                 onKeyDown={(e) => {
@@ -888,27 +830,19 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
 
             <div className="ic-section-block">
               <div className="ic-section-label">
-                <span>Filter by Labels</span>
+                <span>Labels</span>
                 <button
                   type="button"
+                  className="ic-btn ic-btn-outline"
+                  style={{ height: 18, fontSize: 9.5, color: 'var(--ic-accent)' }}
                   onClick={() =>
                     setSearchDraft((prev) => ({
                       ...prev,
                       matchMode: prev.matchMode === 'AND' ? 'OR' : 'AND',
                     }))
                   }
-                  style={{
-                    border: '1px solid var(--ic-border)',
-                    background: 'var(--ic-surface-subtle)',
-                    color: 'var(--ic-accent)',
-                    borderRadius: 4,
-                    padding: '1px 6px',
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
                 >
-                  {searchDraft.matchMode === 'OR' ? 'Match ANY (OR)' : 'Match ALL (AND)'}
+                  {searchDraft.matchMode === 'OR' ? 'ANY (OR)' : 'ALL (AND)'}
                 </button>
               </div>
               <div className="ic-chip-wrap">
@@ -919,14 +853,7 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                       key={tag.id}
                       type="button"
                       className={`ic-toggle-tag-btn ${selected ? 'is-active' : ''}`}
-                      style={
-                        selected
-                          ? {
-                            backgroundColor: tag.color,
-                            color: getContrastTextColor(tag.color),
-                          }
-                          : undefined
-                      }
+                      style={{ borderLeftColor: tag.color }}
                       onClick={() => {
                         setSearchDraft((prev) => {
                           const current = prev.tagIds ?? [];
@@ -939,12 +866,6 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                         });
                       }}
                     >
-                      {!selected && (
-                        <span
-                          className="ic-tag-dot"
-                          style={{ backgroundColor: tag.color, width: 8, height: 8 }}
-                        />
-                      )}
                       {tag.name}
                     </button>
                   );
@@ -953,12 +874,12 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
             </div>
 
             <div className="ic-section-block">
-              <div className="ic-section-label">Custom Metadata Field</div>
+              <div className="ic-section-label">Custom Field</div>
               <div className="ic-kv-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
                 <input
                   type="text"
                   className="ic-quick-input"
-                  placeholder="Field key"
+                  placeholder="key"
                   value={searchDraft.customFieldKey ?? ''}
                   onChange={(e) =>
                     setSearchDraft((prev) => ({ ...prev, customFieldKey: e.target.value }))
@@ -967,7 +888,7 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                 <input
                   type="text"
                   className="ic-quick-input"
-                  placeholder="Field value"
+                  placeholder="value"
                   value={searchDraft.customFieldValue ?? ''}
                   onChange={(e) =>
                     setSearchDraft((prev) => ({ ...prev, customFieldValue: e.target.value }))
@@ -980,7 +901,7 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
               <div className="ic-section-label">File Type</div>
               <select
                 className="ic-sort-select"
-                style={{ width: '100%', height: 30 }}
+                style={{ width: '100%', height: 26 }}
                 value={searchDraft.category ?? 'all'}
                 onChange={(e) =>
                   setSearchDraft((prev) => ({
@@ -998,10 +919,10 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
             </div>
 
             <div className="ic-section-block">
-              <div className="ic-section-label">Search Scope</div>
+              <div className="ic-section-label">Scope</div>
               <select
                 className="ic-sort-select"
-                style={{ width: '100%', height: 30 }}
+                style={{ width: '100%', height: 26 }}
                 value={searchDraft.scope}
                 onChange={(e) =>
                   setSearchDraft((prev) => ({
@@ -1017,19 +938,19 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
             </div>
 
             <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-              <IonButton
-                size="small"
-                expand="block"
-                style={{ flex: 1, height: 32, textTransform: 'none', margin: 0 }}
+              <button
+                type="button"
+                className="ic-btn ic-btn-primary"
+                style={{ flex: 1, height: 28 }}
                 onClick={() => props.onRunSearch(searchDraft)}
               >
-                <IonIcon icon={searchOutline} slot="start" />
-                Search
-              </IonButton>
-              <IonButton
-                size="small"
-                fill="outline"
-                style={{ height: 32, textTransform: 'none', margin: 0 }}
+                <Icon icon={searchOutline} />
+                RUN QUERY
+              </button>
+              <button
+                type="button"
+                className="ic-btn ic-btn-outline"
+                style={{ height: 28 }}
                 onClick={() => {
                   const empty: MetadataSearchQuery = {
                     text: '',
@@ -1044,8 +965,8 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                   props.onResetSearch();
                 }}
               >
-                Reset
-              </IonButton>
+                RESET
+              </button>
             </div>
           </div>
         )}

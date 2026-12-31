@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, net, protocol, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,6 +9,14 @@ import { MetadataService } from './services/metadataService';
 import { createMetadataStore, type IMetadataStore } from './services/metadataStore';
 import { SidecarService } from './services/sidecarService';
 import { normalizeWindowsPath } from './services/pathUtils';
+
+// Low-RAM Chromium / V8 runtime switches
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256 --optimize-for-size');
+app.commandLine.appendSwitch('renderer-process-limit', '1');
+app.commandLine.appendSwitch(
+  'disable-features',
+  'SpareRendererForSitePerProcess,Translate,BackForwardCache,MediaRouter,AudioServiceOutOfProcess'
+);
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -101,6 +109,11 @@ function registerIpcHandlers(
     userDataDir,
   }));
 
+  ipcMain.handle('app:get-memory', () => {
+    const m = process.memoryUsage();
+    return { mainRssBytes: m.rss, mainHeapBytes: m.heapUsed };
+  });
+
   ipcMain.handle('fs:get-quick-access', () => fsService.getQuickAccess());
   ipcMain.handle('fs:get-drives', () => fsService.getDrives());
   ipcMain.handle('fs:list-directory', (_evt, dirPath: string, options?: { showHidden?: boolean }) =>
@@ -187,13 +200,16 @@ function createWindow(isSmokeTest: boolean): BrowserWindow {
     minHeight: 620,
     show: !isSmokeTest,
     title: 'iClassify — File Manager',
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#06080b',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      spellcheck: false,
+      backgroundThrottling: true,
+      v8CacheOptions: 'code',
     },
   });
 
@@ -217,6 +233,7 @@ const isSmokeTest = process.env.ICLASSIFY_SMOKE_TEST === '1';
 app
   .whenReady()
   .then(() => {
+    Menu.setApplicationMenu(null);
     registerCustomProtocol();
 
     const userDataDir = app.getPath('userData');
@@ -270,6 +287,7 @@ app
               smoke: 'ok',
               backend: metadataService.backendName,
               adsStreamName: metadataService.adsStreamName,
+              mainRssMB: Math.round(process.memoryUsage().rss / 1048576),
               consoleErrors,
             })
           );

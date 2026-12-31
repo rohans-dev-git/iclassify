@@ -132,18 +132,24 @@ export class FileSystemService {
     const showHidden = Boolean(options?.showHidden);
     const dirents = await fs.promises.readdir(normDir, { withFileTypes: true });
     const metaMap = this.metadataService.getMetadataByParentDir(normDir);
+    const visibleDirents = showHidden
+      ? dirents
+      : dirents.filter((dirent) => !isHiddenEntry(dirent.name));
 
-    const entries = await Promise.all(
-      dirents.map(async (dirent): Promise<FileEntry | null> => {
+    const valid: FileEntry[] = [];
+    const CONCURRENCY = 32;
+    let cursor = 0;
+
+    async function worker(): Promise<void> {
+      while (cursor < visibleDirents.length) {
+        const dirent = visibleDirents[cursor++];
         const hidden = isHiddenEntry(dirent.name);
-        if (!showHidden && hidden) return null;
-
         const fullPath = normalizeWindowsPath(path.win32.join(normDir, dirent.name));
         try {
           const stat = await fs.promises.lstat(fullPath);
           const isDirectory = stat.isDirectory();
           const ext = getExtension(dirent.name, isDirectory);
-          return {
+          valid.push({
             path: fullPath,
             name: dirent.name,
             parentDir: normDir,
@@ -155,15 +161,18 @@ export class FileSystemService {
             extension: ext,
             category: classifyExtension(ext, isDirectory),
             metadata: metaMap.get(toPathKey(fullPath)) ?? null,
-          };
+          });
         } catch {
           // Locked or inaccessible system file; skip gracefully
-          return null;
         }
-      })
-    );
+      }
+    }
 
-    const valid = entries.filter((e): e is FileEntry => e !== null);
+    const workers = Array.from(
+      { length: Math.min(CONCURRENCY, visibleDirents.length) },
+      () => worker()
+    );
+    await Promise.all(workers);
     valid.sort((a, b) => {
       if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
       return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
