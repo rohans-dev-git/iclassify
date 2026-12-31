@@ -127,6 +127,9 @@ export class SqliteMetadataStore implements IMetadataStore {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA cache_size = -2000;
+      PRAGMA temp_store = MEMORY;
 
       CREATE TABLE IF NOT EXISTS app_state (
         key TEXT PRIMARY KEY,

@@ -172,21 +172,18 @@ export function useExplorerState() {
       setSelectedPaths(new Set());
       setLastSelectedPath(null);
 
-      setHistory((prev) => {
-        const sliced = prev.slice(0, historyIndex + 1);
-        const last = sliced[sliced.length - 1];
-        if (last && normalizeKey(last) === normalizeKey(dirPath)) {
-          return sliced;
-        }
-        return [...sliced, dirPath];
-      });
-      setHistoryIndex((prev) => {
-        const last = history[prev];
-        if (last && normalizeKey(last) === normalizeKey(dirPath)) {
-          return prev;
-        }
-        return prev + 1;
-      });
+      const MAX_HISTORY = 50;
+      const sliced = history.slice(0, historyIndex + 1);
+      const last = sliced[sliced.length - 1];
+      if (!last || normalizeKey(last) !== normalizeKey(dirPath)) {
+        const nextHistory = [...sliced, dirPath];
+        const trimmed =
+          nextHistory.length > MAX_HISTORY
+            ? nextHistory.slice(nextHistory.length - MAX_HISTORY)
+            : nextHistory;
+        setHistory(trimmed);
+        setHistoryIndex(trimmed.length - 1);
+      }
       currentDirRef.current = dirPath;
       void loadDirectory(dirPath, { runAdsSync: true });
     },

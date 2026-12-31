@@ -1,20 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  IonButton,
-  IonChip,
-  IonIcon,
-  IonSearchbar,
-  IonSegment,
-  IonSegmentButton,
-  IonToggle,
-} from '@ionic/react';
-import {
   addOutline,
   arrowBackOutline,
   arrowForwardOutline,
   arrowUpOutline,
-  chevronForwardOutline,
   clipboardOutline,
+  closeOutline,
   copyOutline,
   createOutline,
   cutOutline,
@@ -26,12 +17,14 @@ import {
   openOutline,
   pricetagsOutline,
   refreshOutline,
+  searchOutline,
   sunnyOutline,
   syncOutline,
   trashOutline,
 } from 'ionicons/icons';
 import type { SortDirection, SortField, ViewMode } from '../hooks/useExplorerState';
 import { getBreadcrumbs } from '../utils/formatters';
+import { Icon } from './Icon';
 
 interface TopBarProps {
   currentDir: string;
@@ -48,7 +41,7 @@ interface TopBarProps {
   searchText: string;
   quickSearchScope: 'global' | 'folder';
   addressInputRef: React.RefObject<HTMLInputElement | null>;
-  searchbarRef: React.RefObject<HTMLIonSearchbarElement | null>;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
   isEditingAddress: boolean;
   setIsEditingAddress: (val: boolean) => void;
   onBack: () => void;
@@ -112,48 +105,48 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
 
   return (
     <header className="ic-topbar">
-      {/* Row 1: Navigation, Address/Breadcrumbs, Search, Theme & Panel Toggle */}
+      {/* Row 1: Brand, Nav, Terminal Path Prompt, Search, Theme & Tags Tile Toggle */}
       <div className="ic-topbar-row1">
+        <span className="ic-brand-badge" title="iClassify Desktop File Manager">
+          iC
+        </span>
+
         <div className="ic-nav-buttons">
-          <IonButton
-            fill="clear"
-            size="small"
+          <button
+            type="button"
             className="ic-icon-btn"
             disabled={!props.canGoBack}
             onClick={props.onBack}
             title="Back (Alt+Left)"
           >
-            <IonIcon icon={arrowBackOutline} slot="icon-only" />
-          </IonButton>
-          <IonButton
-            fill="clear"
-            size="small"
+            <Icon icon={arrowBackOutline} />
+          </button>
+          <button
+            type="button"
             className="ic-icon-btn"
             disabled={!props.canGoForward}
             onClick={props.onForward}
             title="Forward (Alt+Right)"
           >
-            <IonIcon icon={arrowForwardOutline} slot="icon-only" />
-          </IonButton>
-          <IonButton
-            fill="clear"
-            size="small"
+            <Icon icon={arrowForwardOutline} />
+          </button>
+          <button
+            type="button"
             className="ic-icon-btn"
             disabled={!props.currentDir}
             onClick={props.onUp}
             title="Up one level (Backspace)"
           >
-            <IonIcon icon={arrowUpOutline} slot="icon-only" />
-          </IonButton>
-          <IonButton
-            fill="clear"
-            size="small"
+            <Icon icon={arrowUpOutline} />
+          </button>
+          <button
+            type="button"
             className="ic-icon-btn"
             onClick={props.onRefresh}
             title="Refresh (F5)"
           >
-            <IonIcon icon={refreshOutline} slot="icon-only" />
-          </IonButton>
+            <Icon icon={refreshOutline} />
+          </button>
         </div>
 
         <div
@@ -163,6 +156,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
           }}
           title="Click or press Ctrl+L to edit path"
         >
+          <span className="ic-prompt-glyph">&gt;</span>
           {props.isEditingAddress ? (
             <input
               ref={(el) => {
@@ -178,187 +172,189 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
               onBlur={() => props.setIsEditingAddress(false)}
             />
           ) : (
-            <div className="ic-breadcrumbs">
-              {breadcrumbs.map((seg, idx) => {
-                const isLast = idx === breadcrumbs.length - 1;
-                return (
-                  <React.Fragment key={seg.path}>
-                    <button
-                      type="button"
-                      className={`ic-crumb-btn ${isLast ? 'is-last' : ''}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        props.onNavigate(seg.path);
-                      }}
-                    >
-                      {seg.label}
-                    </button>
-                    {!isLast && (
-                      <IonIcon icon={chevronForwardOutline} className="ic-crumb-sep" />
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </div>
+            <>
+              <div className="ic-breadcrumbs">
+                {breadcrumbs.map((seg, idx) => {
+                  const isLast = idx === breadcrumbs.length - 1;
+                  return (
+                    <React.Fragment key={seg.path}>
+                      <button
+                        type="button"
+                        className={`ic-crumb-btn ${isLast ? 'is-last' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          props.onNavigate(seg.path);
+                        }}
+                      >
+                        {seg.label}
+                      </button>
+                      {!isLast && <span className="ic-crumb-sep">/</span>}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+              <span className="ic-kbd-hint">CTRL+L</span>
+            </>
           )}
         </div>
 
         <div className="ic-topbar-search">
-          <IonSearchbar
-            ref={props.searchbarRef}
-            className="ic-searchbar"
-            value={props.searchText}
-            placeholder="Search files, tags, notes, metadata..."
-            debounce={250}
-            onIonInput={(e) => {
-              const val = e.detail.value ?? '';
-              props.onSearchTextChange(val);
-            }}
-            onIonClear={props.onClearSearch}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                props.onSearchSubmit(props.searchText);
-              }
-            }}
-          />
-          <IonChip
-            className="ic-scope-chip"
+          <div className="ic-search-box">
+            <Icon icon={searchOutline} style={{ color: 'var(--ic-text-muted)', fontSize: 13 }} />
+            <input
+              ref={props.searchInputRef}
+              type="text"
+              className="ic-search-input"
+              value={props.searchText}
+              placeholder="/ filter or query metadata... [ctrl+f]"
+              onChange={(e) => props.onSearchTextChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  props.onSearchSubmit(props.searchText);
+                } else if (e.key === 'Escape' && props.searchText) {
+                  props.onClearSearch();
+                }
+              }}
+            />
+            {props.searchText && (
+              <button
+                type="button"
+                className="ic-icon-btn"
+                style={{ width: 18, height: 18, fontSize: 12 }}
+                onClick={props.onClearSearch}
+                title="Clear search"
+              >
+                <Icon icon={closeOutline} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="ic-scope-btn"
             onClick={props.onToggleQuickScope}
-            title="Switch quick search scope between All Indexed Tagged Files and Current Folder"
+            title="Switch quick search scope between All Indexed Files and Current Folder"
           >
-            {props.quickSearchScope === 'global' ? 'All' : 'Folder'}
-          </IonChip>
+            {props.quickSearchScope === 'global' ? 'ALL' : 'DIR'}
+          </button>
         </div>
 
-        <IonButton
-          fill="clear"
-          size="small"
+        <button
+          type="button"
           className="ic-icon-btn"
           onClick={props.onToggleTheme}
-          title={props.darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={props.darkMode ? 'Switch to industrial light theme' : 'Switch to obsidian dark theme'}
         >
-          <IonIcon icon={props.darkMode ? sunnyOutline : moonOutline} slot="icon-only" />
-        </IonButton>
+          <Icon icon={props.darkMode ? sunnyOutline : moonOutline} />
+        </button>
 
-        <IonButton
-          fill={props.showRightPanel ? 'solid' : 'clear'}
-          size="small"
-          color={props.showRightPanel ? 'primary' : undefined}
-          className="ic-cmd-btn"
+        <button
+          type="button"
+          className={`ic-btn ${props.showRightPanel ? 'is-active' : 'ic-btn-outline'}`}
           onClick={props.onToggleRightPanel}
-          title="Toggle Tags & Labels panel"
+          title="Toggle Metadata / Tags panel"
         >
-          <IonIcon icon={pricetagsOutline} slot="start" />
-          Tags
-        </IonButton>
+          <Icon icon={pricetagsOutline} style={{ fontSize: 13 }} />
+          TAGS
+        </button>
       </div>
 
-      {/* Row 2: Explorer Command Bar */}
+      {/* Row 2: Compact Command Bar */}
       <div className="ic-topbar-row2">
         <div className="ic-cmd-group">
-          <IonButton fill="clear" size="small" className="ic-cmd-btn" onClick={props.onNewFolder}>
-            <IonIcon icon={addOutline} slot="start" />
-            New Folder
-          </IonButton>
-          <IonButton fill="clear" size="small" className="ic-cmd-btn" onClick={props.onNewFile}>
-            <IonIcon icon={documentOutline} slot="start" />
-            New File
-          </IonButton>
+          <button type="button" className="ic-btn" onClick={props.onNewFolder} title="New Folder (Ctrl+Shift+N)">
+            <Icon icon={addOutline} style={{ fontSize: 13 }} />
+            +DIR
+          </button>
+          <button type="button" className="ic-btn" onClick={props.onNewFile} title="New File">
+            <Icon icon={documentOutline} style={{ fontSize: 12 }} />
+            +FILE
+          </button>
 
           <div className="ic-cmd-divider" />
 
-          <IonButton
-            fill="clear"
-            size="small"
-            className="ic-cmd-btn"
+          <button
+            type="button"
+            className="ic-btn"
             disabled={props.selectedCount === 0}
             onClick={props.onCut}
             title="Cut (Ctrl+X)"
           >
-            <IonIcon icon={cutOutline} slot="start" />
-            Cut
-          </IonButton>
-          <IonButton
-            fill="clear"
-            size="small"
-            className="ic-cmd-btn"
+            <Icon icon={cutOutline} style={{ fontSize: 12 }} />
+            CUT
+          </button>
+          <button
+            type="button"
+            className="ic-btn"
             disabled={props.selectedCount === 0}
             onClick={props.onCopy}
             title="Copy (Ctrl+C)"
           >
-            <IonIcon icon={copyOutline} slot="start" />
-            Copy
-          </IonButton>
-          <IonButton
-            fill="clear"
-            size="small"
-            className="ic-cmd-btn"
+            <Icon icon={copyOutline} style={{ fontSize: 12 }} />
+            CPY
+          </button>
+          <button
+            type="button"
+            className="ic-btn"
             disabled={!props.hasClipboard}
             onClick={props.onPaste}
             title="Paste (Ctrl+V)"
           >
-            <IonIcon icon={clipboardOutline} slot="start" />
-            Paste
-          </IonButton>
-          <IonButton
-            fill="clear"
-            size="small"
-            className="ic-cmd-btn"
+            <Icon icon={clipboardOutline} style={{ fontSize: 12 }} />
+            PST
+          </button>
+          <button
+            type="button"
+            className="ic-btn"
             disabled={props.selectedCount !== 1}
             onClick={props.onRename}
             title="Rename (F2)"
           >
-            <IonIcon icon={createOutline} slot="start" />
-            Rename
-          </IonButton>
-          <IonButton
-            fill="clear"
-            size="small"
-            color="danger"
-            className="ic-cmd-btn"
+            <Icon icon={createOutline} style={{ fontSize: 12 }} />
+            REN
+          </button>
+          <button
+            type="button"
+            className="ic-btn ic-btn-danger"
             disabled={props.selectedCount === 0}
             onClick={props.onDelete}
             title="Delete (Del)"
           >
-            <IonIcon icon={trashOutline} slot="start" />
-            Delete
-          </IonButton>
+            <Icon icon={trashOutline} style={{ fontSize: 12 }} />
+            DEL
+          </button>
 
           <div className="ic-cmd-divider" />
 
-          <IonButton
-            fill="clear"
-            size="small"
-            className="ic-cmd-btn"
+          <button
+            type="button"
+            className="ic-btn"
             disabled={props.selectedCount !== 1}
             onClick={props.onOpenSelected}
           >
-            <IonIcon icon={openOutline} slot="start" />
-            Open
-          </IonButton>
-          <IonButton
-            fill="clear"
-            size="small"
-            className="ic-cmd-btn"
+            <Icon icon={openOutline} style={{ fontSize: 12 }} />
+            OPEN
+          </button>
+          <button
+            type="button"
+            className="ic-btn"
             onClick={props.onRevealSelected}
             title="Show in Windows Explorer"
           >
-            <IonIcon icon={folderOpenOutline} slot="start" />
-            Explorer
-          </IonButton>
+            <Icon icon={folderOpenOutline} style={{ fontSize: 12 }} />
+            EXPLORER
+          </button>
         </div>
 
         <div className="ic-cmd-group">
-          <IonButton
-            fill="clear"
-            size="small"
-            className="ic-cmd-btn"
+          <button
+            type="button"
+            className="ic-btn"
             onClick={props.onSyncAds}
-            title="Scan this folder for NTFS Alternate Data Stream metadata tags"
+            title="Scan this folder for NTFS ADS or USB sidecar metadata tags"
           >
-            <IonIcon icon={syncOutline} slot="start" />
-            Sync NTFS
-          </IonButton>
+            <Icon icon={syncOutline} style={{ fontSize: 12 }} />
+            SYNC
+          </button>
 
           <div className="ic-cmd-divider" />
 
@@ -371,39 +367,46 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             }}
             title="Sort items"
           >
-            <option value="name:asc">Name (A–Z)</option>
-            <option value="name:desc">Name (Z–A)</option>
-            <option value="tags:asc">Tags (A–Z)</option>
-            <option value="modifiedAt:desc">Date (Newest)</option>
-            <option value="modifiedAt:asc">Date (Oldest)</option>
-            <option value="type:asc">Type (A–Z)</option>
-            <option value="size:desc">Size (Largest)</option>
-            <option value="size:asc">Size (Smallest)</option>
+            <option value="name:asc">SORT: NAME ▲</option>
+            <option value="name:desc">SORT: NAME ▼</option>
+            <option value="tags:asc">SORT: TAGS ▲</option>
+            <option value="modifiedAt:desc">SORT: DATE ▼</option>
+            <option value="modifiedAt:asc">SORT: DATE ▲</option>
+            <option value="type:asc">SORT: TYPE ▲</option>
+            <option value="size:desc">SORT: SIZE ▼</option>
+            <option value="size:asc">SORT: SIZE ▲</option>
           </select>
 
-          <label className="ic-hidden-toggle" title="Show or hide dotfiles and Windows system files">
-            <IonToggle
-              checked={props.showHidden}
-              onIonChange={(e) => props.onShowHiddenChange(Boolean(e.detail.checked))}
-            />
-            Hidden
-          </label>
-
-          <IonSegment
-            className="ic-view-segment"
-            value={props.viewMode}
-            onIonChange={(e) => {
-              const val = e.detail.value as ViewMode | undefined;
-              if (val) props.onViewModeChange(val);
-            }}
+          <button
+            type="button"
+            className={`ic-btn ${props.showHidden ? 'is-active' : 'ic-btn-outline'}`}
+            style={{ height: 22 }}
+            onClick={() => props.onShowHiddenChange(!props.showHidden)}
+            title="Toggle dotfiles and hidden system entries"
           >
-            <IonSegmentButton value="details" title="Details view">
-              <IonIcon icon={listOutline} />
-            </IonSegmentButton>
-            <IonSegmentButton value="grid" title="Grid view">
-              <IonIcon icon={gridOutline} />
-            </IonSegmentButton>
-          </IonSegment>
+            .DOTFILES
+          </button>
+
+          <div className="ic-seg">
+            <button
+              type="button"
+              className={`ic-seg-btn ${props.viewMode === 'details' ? 'is-active' : ''}`}
+              onClick={() => props.onViewModeChange('details')}
+              title="Details list view"
+            >
+              <Icon icon={listOutline} style={{ fontSize: 12 }} />
+              LIST
+            </button>
+            <button
+              type="button"
+              className={`ic-seg-btn ${props.viewMode === 'grid' ? 'is-active' : ''}`}
+              onClick={() => props.onViewModeChange('grid')}
+              title="Grid view"
+            >
+              <Icon icon={gridOutline} style={{ fontSize: 12 }} />
+              GRID
+            </button>
+          </div>
         </div>
       </div>
     </header>

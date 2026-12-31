@@ -23,17 +23,17 @@ export function formatBytes(bytes: number): string {
   return `${exp === 0 ? Math.round(val) : val.toFixed(val >= 100 ? 0 : 1)} ${units[exp]}`;
 }
 
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
 export function formatDate(iso: string): string {
   if (!iso) return '—';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(
+    date.getHours()
+  )}:${pad2(date.getMinutes())}`;
 }
 
 export function getCategoryIcon(category: FileCategory): string {
@@ -63,25 +63,25 @@ export function getCategoryIcon(category: FileCategory): string {
 export function getCategoryColor(category: FileCategory): string {
   switch (category) {
     case 'folder':
-      return '#eab308';
+      return '#22d3ee';
     case 'image':
-      return '#14b8a6';
+      return '#2dd4bf';
     case 'pdf':
-      return '#ef4444';
+      return '#fb7185';
     case 'document':
-      return '#3b82f6';
-    case 'audio':
-      return '#a855f7';
-    case 'video':
-      return '#ec4899';
-    case 'code':
-      return '#0ea5e9';
-    case 'archive':
-      return '#f97316';
-    case 'executable':
-      return '#64748b';
-    default:
       return '#94a3b8';
+    case 'audio':
+      return '#a78bfa';
+    case 'video':
+      return '#c084fc';
+    case 'code':
+      return '#38bdf8';
+    case 'archive':
+      return '#f59e0b';
+    case 'executable':
+      return '#34d399';
+    default:
+      return '#64748b';
   }
 }
 

@@ -1,18 +1,44 @@
 import React, { useEffect, useState } from 'react';
-import {
-  IonButton,
-  IonButtons,
-  IonCheckbox,
-  IonHeader,
-  IonIcon,
-  IonModal,
-  IonSpinner,
-  IonTitle,
-  IonToolbar,
-} from '@ionic/react';
 import { checkmarkCircleOutline, closeOutline, warningOutline } from 'ionicons/icons';
 import { TAG_COLOR_PALETTE, type FileProperties, type TagItem } from '../shared/types';
 import { formatBytes, formatDate } from '../utils/formatters';
+import { Icon } from './Icon';
+
+interface DialogFrameProps {
+  title: string;
+  wide?: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}
+
+const DialogFrame: React.FC<DialogFrameProps> = ({ title, wide, onClose, children }) => {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      className="ic-dialog-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className={`ic-dialog ${wide ? 'is-wide' : ''}`} role="dialog" aria-modal="true">
+        <div className="ic-dialog-header">
+          <span>{title}</span>
+          <button type="button" className="ic-icon-btn" style={{ width: 20, height: 20 }} onClick={onClose}>
+            <Icon icon={closeOutline} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+};
 
 export type NamePromptKind = 'new-folder' | 'new-file' | 'rename';
 
@@ -39,25 +65,17 @@ export const NamePromptModal: React.FC<NamePromptModalProps> = ({
     setValue(prompt?.initialValue ?? '');
   }, [prompt]);
 
+  if (!prompt) return null;
+
   const title =
-    prompt?.kind === 'new-folder'
-      ? 'Create New Folder'
-      : prompt?.kind === 'new-file'
-        ? 'Create New File'
+    prompt.kind === 'new-folder'
+      ? 'Create Directory'
+      : prompt.kind === 'new-file'
+        ? 'Create File'
         : 'Rename Item';
 
   return (
-    <IonModal isOpen={Boolean(prompt)} onDidDismiss={onCancel} style={{ '--height': '210px', '--width': '420px', '--border-radius': '12px' }}>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle style={{ fontSize: 15 }}>{title}</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={onCancel}>
-              <IonIcon icon={closeOutline} slot="icon-only" />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+    <DialogFrame title={title} onClose={onCancel}>
       <form
         className="ic-modal-body"
         onSubmit={(e) => {
@@ -68,33 +86,28 @@ export const NamePromptModal: React.FC<NamePromptModalProps> = ({
         <input
           type="text"
           className="ic-quick-input"
-          style={{ height: 36, fontSize: 13 }}
+          style={{ height: 32, fontSize: 12 }}
           autoFocus
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={
-            prompt?.kind === 'new-folder'
+            prompt.kind === 'new-folder'
               ? 'Folder name'
-              : prompt?.kind === 'new-file'
+              : prompt.kind === 'new-file'
                 ? 'File name (e.g. notes.txt)'
                 : 'New name'
           }
         />
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 'auto' }}>
-          <IonButton fill="clear" size="small" onClick={onCancel} style={{ textTransform: 'none' }}>
-            Cancel
-          </IonButton>
-          <IonButton
-            type="submit"
-            size="small"
-            disabled={!value.trim()}
-            style={{ textTransform: 'none' }}
-          >
-            {prompt?.kind === 'rename' ? 'Rename' : 'Create'}
-          </IonButton>
+        <div className="ic-dialog-actions">
+          <button type="button" className="ic-btn" onClick={onCancel}>
+            CANCEL
+          </button>
+          <button type="submit" className="ic-btn ic-btn-primary" disabled={!value.trim()}>
+            {prompt.kind === 'rename' ? 'RENAME' : 'CREATE'}
+          </button>
         </div>
       </form>
-    </IonModal>
+    </DialogFrame>
   );
 };
 
@@ -117,50 +130,39 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
     setPermanent(defaultPermanent);
   }, [paths, defaultPermanent]);
 
-  const count = paths?.length ?? 0;
+  if (!paths || paths.length === 0) return null;
+  const count = paths.length;
 
   return (
-    <IonModal isOpen={Boolean(paths && paths.length > 0)} onDidDismiss={onCancel} style={{ '--height': '250px', '--width': '430px', '--border-radius': '12px' }}>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle style={{ fontSize: 15 }}>
-            Delete {count === 1 ? 'Item' : `${count} Items`}
-          </IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={onCancel}>
-              <IonIcon icon={closeOutline} slot="icon-only" />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+    <DialogFrame title={`Delete ${count === 1 ? 'Item' : `${count} Items`}`} onClose={onCancel}>
       <div className="ic-modal-body">
-        <p style={{ margin: 0, fontSize: 13 }}>
+        <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45 }}>
           {count === 1
-            ? `Are you sure you want to delete "${paths?.[0].split('\\').pop() ?? paths?.[0]}"?`
-            : `Are you sure you want to delete ${count} selected items?`}
+            ? `Delete "${paths[0].split('\\').pop() ?? paths[0]}"?`
+            : `Delete ${count} selected items?`}
         </p>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 12.5 }}>
-          <IonCheckbox
+        <label style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer', fontSize: 11.5, fontFamily: 'var(--ic-font-mono)', color: 'var(--ic-text-secondary)' }}>
+          <input
+            type="checkbox"
             checked={permanent}
-            onIonChange={(e) => setPermanent(Boolean(e.detail.checked))}
+            onChange={(e) => setPermanent(e.target.checked)}
           />
           <span>Permanently delete (skip Recycle Bin)</span>
         </label>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 'auto' }}>
-          <IonButton fill="clear" size="small" onClick={onCancel} style={{ textTransform: 'none' }}>
-            Cancel
-          </IonButton>
-          <IonButton
-            color="danger"
-            size="small"
+        <div className="ic-dialog-actions">
+          <button type="button" className="ic-btn" onClick={onCancel}>
+            CANCEL
+          </button>
+          <button
+            type="button"
+            className="ic-btn ic-btn-danger-solid"
             onClick={() => onConfirm(permanent)}
-            style={{ textTransform: 'none' }}
           >
-            {permanent ? 'Delete Permanently' : 'Move to Recycle Bin'}
-          </IonButton>
+            {permanent ? 'DELETE PERMANENTLY' : 'RECYCLE BIN'}
+          </button>
         </div>
       </div>
-    </IonModal>
+    </DialogFrame>
   );
 };
 
@@ -183,24 +185,16 @@ export const TagEditModal: React.FC<TagEditModalProps> = ({ tag, onCancel, onSav
     }
   }, [tag]);
 
+  if (!tag) return null;
+
   return (
-    <IonModal isOpen={Boolean(tag)} onDidDismiss={onCancel} style={{ '--height': '320px', '--width': '430px', '--border-radius': '12px' }}>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle style={{ fontSize: 15 }}>Edit Label</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={onCancel}>
-              <IonIcon icon={closeOutline} slot="icon-only" />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+    <DialogFrame title="Edit Label" onClose={onCancel}>
       <form
         className="ic-modal-body"
         onSubmit={(e) => {
           e.preventDefault();
           if (name.trim()) {
-            onSave({ name: name.trim(), color: color.trim() || '#3b82f6', description: description.trim() });
+            onSave({ name: name.trim(), color: color.trim() || '#22d3ee', description: description.trim() });
           }
         }}
       >
@@ -224,7 +218,7 @@ export const TagEditModal: React.FC<TagEditModalProps> = ({ tag, onCancel, onSav
           />
         </div>
         <div className="ic-section-block">
-          <div className="ic-section-label">Color</div>
+          <div className="ic-section-label">Accent Bar Color</div>
           <div className="ic-swatch-row">
             {TAG_COLOR_PALETTE.map((c) => (
               <button
@@ -238,22 +232,63 @@ export const TagEditModal: React.FC<TagEditModalProps> = ({ tag, onCancel, onSav
             <input
               type="text"
               className="ic-quick-input"
-              style={{ width: 88, height: 24, fontSize: 11.5 }}
+              style={{ width: 88, height: 22, fontSize: 10.5 }}
               value={color}
               onChange={(e) => setColor(e.target.value)}
             />
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 'auto' }}>
-          <IonButton fill="clear" size="small" onClick={onCancel} style={{ textTransform: 'none' }}>
-            Cancel
-          </IonButton>
-          <IonButton type="submit" size="small" disabled={!name.trim()} style={{ textTransform: 'none' }}>
-            Save Changes
-          </IonButton>
+        <div className="ic-dialog-actions">
+          <button type="button" className="ic-btn" onClick={onCancel}>
+            CANCEL
+          </button>
+          <button type="submit" className="ic-btn ic-btn-primary" disabled={!name.trim()}>
+            SAVE
+          </button>
         </div>
       </form>
-    </IonModal>
+    </DialogFrame>
+  );
+};
+
+interface ConfirmDialogProps {
+  isOpen: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  destructive?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
+  isOpen,
+  title,
+  message,
+  confirmLabel = 'CONFIRM',
+  destructive = false,
+  onCancel,
+  onConfirm,
+}) => {
+  if (!isOpen) return null;
+  return (
+    <DialogFrame title={title} onClose={onCancel}>
+      <div className="ic-modal-body">
+        <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45 }}>{message}</p>
+        <div className="ic-dialog-actions">
+          <button type="button" className="ic-btn" onClick={onCancel}>
+            CANCEL
+          </button>
+          <button
+            type="button"
+            className={`ic-btn ${destructive ? 'ic-btn-danger-solid' : 'ic-btn-primary'}`}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </DialogFrame>
   );
 };
 
@@ -291,25 +326,17 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ filePath, onCl
     };
   }, [filePath]);
 
+  if (!filePath) return null;
+
   return (
-    <IonModal isOpen={Boolean(filePath)} onDidDismiss={onClose} style={{ '--height': '480px', '--width': '520px', '--border-radius': '12px' }}>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle style={{ fontSize: 15 }}>Properties</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={onClose}>
-              <IonIcon icon={closeOutline} slot="icon-only" />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+    <DialogFrame title="Properties" wide onClose={onClose}>
       <div className="ic-modal-body">
         {loading ? (
-          <div className="ic-empty-state" style={{ minHeight: 160 }}>
-            <IonSpinner name="crescent" />
+          <div className="ic-empty-state" style={{ minHeight: 140 }}>
+            <div className="ic-spinner" />
           </div>
         ) : error ? (
-          <div style={{ color: '#dc2626' }}>{error}</div>
+          <div style={{ color: 'var(--ic-danger)', fontFamily: 'var(--ic-font-mono)', fontSize: 11.5 }}>{error}</div>
         ) : propsData ? (
           <>
             <div className="ic-prop-grid">
@@ -321,7 +348,7 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ filePath, onCl
               <div className="ic-prop-value">{propsData.path}</div>
               <div className="ic-prop-label">Size</div>
               <div className="ic-prop-value">
-                {formatBytes(propsData.size)} ({propsData.size.toLocaleString()} bytes)
+                {formatBytes(propsData.size)} ({propsData.size.toLocaleString()} B)
               </div>
               <div className="ic-prop-label">Created</div>
               <div className="ic-prop-value">{formatDate(propsData.createdAt)}</div>
@@ -332,9 +359,9 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ filePath, onCl
               <div className="ic-prop-label">Attributes</div>
               <div className="ic-prop-value">
                 {[
-                  propsData.isReadOnly ? 'Read-only' : 'Writable',
-                  propsData.isHidden ? 'Hidden' : 'Visible',
-                ].join(' · ')}
+                  propsData.isReadOnly ? 'READ-ONLY' : 'WRITABLE',
+                  propsData.isHidden ? 'HIDDEN' : 'VISIBLE',
+                ].join(' // ')}
               </div>
               <div className="ic-prop-label">Metadata Sync</div>
               <div className="ic-prop-value">
@@ -347,17 +374,18 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ filePath, onCl
                         : 'is-local'
                   }`}
                 >
-                  <IonIcon
+                  <Icon
                     icon={
                       propsData.adsPresent || propsData.sidecarPresent
                         ? checkmarkCircleOutline
                         : warningOutline
                     }
+                    style={{ fontSize: 12 }}
                   />
                   {propsData.adsPresent
-                    ? 'NTFS stream :iclassify.meta present'
+                    ? 'NTFS stream :iclassify.meta'
                     : propsData.sidecarPresent
-                      ? 'Folder sidecar .iclassify.meta.json present'
+                      ? 'USB sidecar .iclassify.meta.json'
                       : !propsData.adsSupported
                         ? 'ADS unsupported (sidecar fallback active)'
                         : 'No portable metadata written yet'}
@@ -366,7 +394,7 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ filePath, onCl
             </div>
 
             {propsData.adsPayload && (
-              <div className="ic-section-block" style={{ marginTop: 8 }}>
+              <div className="ic-section-block" style={{ marginTop: 4 }}>
                 <div className="ic-section-label">
                   {propsData.sidecarPresent && !propsData.adsPresent
                     ? 'Raw USB Sidecar Metadata JSON'
@@ -380,12 +408,12 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ filePath, onCl
           </>
         ) : null}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'auto' }}>
-          <IonButton size="small" onClick={onClose} style={{ textTransform: 'none' }}>
-            Close
-          </IonButton>
+        <div className="ic-dialog-actions">
+          <button type="button" className="ic-btn ic-btn-primary" onClick={onClose}>
+            CLOSE
+          </button>
         </div>
       </div>
-    </IonModal>
+    </DialogFrame>
   );
 };

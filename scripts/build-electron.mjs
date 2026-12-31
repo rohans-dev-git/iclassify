@@ -11,7 +11,7 @@ const sharedConfig = {
   format: 'cjs',
   target: 'node22',
   external: ['electron', 'node:sqlite'],
-  sourcemap: true,
+  sourcemap: process.env.NODE_ENV === 'development',
   logLevel: 'info',
 };
 

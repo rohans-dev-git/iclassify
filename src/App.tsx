@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { IonAlert, IonApp, IonToast } from '@ionic/react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { IonApp } from '@ionic/react';
 import { ContextMenu, type ContextMenuState } from './components/ContextMenu';
 import {
+  ConfirmDialog,
   DeleteConfirmModal,
   NamePromptModal,
   PropertiesModal,
@@ -13,30 +14,33 @@ import { Sidebar } from './components/Sidebar';
 import { TagPanel } from './components/TagPanel';
 import { TopBar } from './components/TopBar';
 import { useExplorerState } from './hooks/useExplorerState';
-import type { FileEntry, MetadataSearchQuery, TagItem } from './shared/types';
-import { isEditableElement } from './utils/formatters';
+import type { FileEntry, MemoryStats, MetadataSearchQuery, TagItem } from './shared/types';
+import { formatBytes, isEditableElement } from './utils/formatters';
 
 const THEME_STORAGE_KEY = 'iclassify.theme';
 
 export const App: React.FC = () => {
   const explorer = useExplorerState();
 
+  // Dark-first futuristic Linux workstation aesthetic (persisted once toggled)
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      return saved === null ? true : saved === 'dark';
     } catch {
-      return false;
+      return true;
     }
   });
   const [showRightPanel, setShowRightPanel] = useState(true);
-  const [sidebarWidth, setSidebarWidth] = useState(225);
-  const [rightPanelWidth, setRightPanelWidth] = useState(325);
+  const [sidebarWidth, setSidebarWidth] = useState(216);
+  const [rightPanelWidth, setRightPanelWidth] = useState(312);
   const [draggingSplitter, setDraggingSplitter] = useState<'left' | 'right' | null>(null);
 
   const [isEditingAddress, setIsEditingAddress] = useState(false);
   const [quickSearchText, setQuickSearchText] = useState('');
+  const quickSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const addressInputRef = useRef<HTMLInputElement | null>(null);
-  const searchbarRef = useRef<HTMLIonSearchbarElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [namePrompt, setNamePrompt] = useState<NamePromptState | null>(null);
@@ -46,6 +50,7 @@ export const App: React.FC = () => {
   const [editingTag, setEditingTag] = useState<TagItem | null>(null);
   const [deletingTag, setDeletingTag] = useState<TagItem | null>(null);
   const [propertiesPath, setPropertiesPath] = useState<string | null>(null);
+  const [memStats, setMemStats] = useState<MemoryStats | null>(null);
 
   // Sync theme class on <html>
   useEffect(() => {
@@ -63,6 +68,36 @@ export const App: React.FC = () => {
       setQuickSearchText('');
     }
   }, [explorer.isSearchActive]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Auto-dismiss lightweight HUD toast
+  useEffect(() => {
+    if (!explorer.toast) return;
+    const timer = setTimeout(() => explorer.setToast(null), 2600);
+    return () => clearTimeout(timer);
+  }, [explorer.toast, explorer.setToast]);
+
+  // Low-overhead RAM telemetry poll (every 15s, paused when hidden)
+  useEffect(() => {
+    if (!window.iclassify?.getMemoryStats) return;
+    let active = true;
+    const fetchMem = () => {
+      if (document.hidden) return;
+      void window.iclassify
+        .getMemoryStats()
+        .then((stats) => {
+          if (active) setMemStats(stats);
+        })
+        .catch(() => {
+          // ignore
+        });
+    };
+    fetchMem();
+    const interval = setInterval(fetchMem, 15000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
 
   // Splitter drag handling
   useEffect(() => {
@@ -85,6 +120,13 @@ export const App: React.FC = () => {
     };
   }, [draggingSplitter]);
 
+  // Cleanup debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (quickSearchTimerRef.current) clearTimeout(quickSearchTimerRef.current);
+    };
+  }, []);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -94,7 +136,6 @@ export const App: React.FC = () => {
 
       const mod = e.ctrlKey || e.metaKey;
 
-      // Navigation shortcuts that work even when focus is inside browser
       if (mod && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         setIsEditingAddress(true);
@@ -102,7 +143,8 @@ export const App: React.FC = () => {
       }
       if (mod && e.key.toLowerCase() === 'f') {
         e.preventDefault();
-        void searchbarRef.current?.setFocus();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
         return;
       }
       if (e.key === 'F5') {
@@ -217,25 +259,29 @@ export const App: React.FC = () => {
 
   const handleQuickSearchChange = (text: string) => {
     setQuickSearchText(text);
-    const trimmed = text.trim();
-    if (!trimmed) {
-      if (
-        explorer.isSearchActive &&
-        (explorer.searchQuery.tagIds?.length ?? 0) === 0 &&
-        !explorer.searchQuery.customFieldKey &&
-        !explorer.searchQuery.customFieldValue
-      ) {
-        explorer.clearSearch();
-      }
-      return;
-    }
+    if (quickSearchTimerRef.current) clearTimeout(quickSearchTimerRef.current);
 
-    void explorer.runSearch({
-      ...explorer.searchQuery,
-      text: trimmed,
-      scope: explorer.quickSearchScope,
-      folderPath: explorer.currentDir,
-    });
+    quickSearchTimerRef.current = setTimeout(() => {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        if (
+          explorer.isSearchActive &&
+          (explorer.searchQuery.tagIds?.length ?? 0) === 0 &&
+          !explorer.searchQuery.customFieldKey &&
+          !explorer.searchQuery.customFieldValue
+        ) {
+          explorer.clearSearch();
+        }
+        return;
+      }
+
+      void explorer.runSearch({
+        ...explorer.searchQuery,
+        text: trimmed,
+        scope: explorer.quickSearchScope,
+        folderPath: explorer.currentDir,
+      });
+    }, 200);
   };
 
   const handleUpdateSearchQuery = (patch: Partial<MetadataSearchQuery>) => {
@@ -261,10 +307,10 @@ export const App: React.FC = () => {
     if (activePrompt.kind === 'new-folder') {
       const res = await window.iclassify.createFolder(explorer.currentDir, value);
       if (res.ok) {
-        explorer.showToast(`Created folder "${value}".`, 'success');
+        explorer.showToast(`Created directory "${value}".`, 'success');
         await explorer.refresh();
       } else {
-        explorer.showToast(res.error || 'Could not create folder.', 'danger');
+        explorer.showToast(res.error || 'Could not create directory.', 'danger');
       }
     } else if (activePrompt.kind === 'new-file') {
       const res = await window.iclassify.createFile(explorer.currentDir, value);
@@ -336,6 +382,17 @@ export const App: React.FC = () => {
     setContextMenu({ x: e.clientX, y: e.clientY, target });
   };
 
+  const totalSelectedBytes = useMemo(
+    () =>
+      explorer.selectedEntries.reduce(
+        (sum, e) => (e.isDirectory ? sum : sum + e.size),
+        0
+      ),
+    [explorer.selectedEntries]
+  );
+
+  const memLabel = memStats ? `${Math.round(memStats.mainRssBytes / 1048576)} MB` : null;
+
   return (
     <IonApp>
       <div className="ic-app-shell">
@@ -354,7 +411,7 @@ export const App: React.FC = () => {
           searchText={quickSearchText}
           quickSearchScope={explorer.quickSearchScope}
           addressInputRef={addressInputRef}
-          searchbarRef={searchbarRef}
+          searchInputRef={searchInputRef}
           isEditingAddress={isEditingAddress}
           setIsEditingAddress={setIsEditingAddress}
           onBack={explorer.goBack}
@@ -364,6 +421,7 @@ export const App: React.FC = () => {
           onNavigate={explorer.navigateTo}
           onSearchTextChange={handleQuickSearchChange}
           onSearchSubmit={(text) => {
+            if (quickSearchTimerRef.current) clearTimeout(quickSearchTimerRef.current);
             if (text.trim()) {
               void explorer.runSearch({
                 ...explorer.searchQuery,
@@ -374,6 +432,7 @@ export const App: React.FC = () => {
             }
           }}
           onClearSearch={() => {
+            if (quickSearchTimerRef.current) clearTimeout(quickSearchTimerRef.current);
             setQuickSearchText('');
             explorer.clearSearch();
           }}
@@ -459,6 +518,7 @@ export const App: React.FC = () => {
           />
 
           <FileBrowser
+            currentDir={explorer.currentDir}
             entries={explorer.displayedEntries}
             loading={explorer.loading}
             searching={explorer.searching}
@@ -472,8 +532,6 @@ export const App: React.FC = () => {
             searchQuery={explorer.searchQuery}
             searchResult={explorer.searchResult}
             tags={explorer.tags}
-            backendName={explorer.appInfo?.backendName}
-            adsStreamName={explorer.appInfo?.adsStreamName}
             onToggleSort={explorer.toggleSort}
             onSelectItem={explorer.selectItem}
             onClearSelection={explorer.clearSelection}
@@ -484,6 +542,7 @@ export const App: React.FC = () => {
             }
             onUpdateSearchQuery={handleUpdateSearchQuery}
             onClearSearch={() => {
+              if (quickSearchTimerRef.current) clearTimeout(quickSearchTimerRef.current);
               setQuickSearchText('');
               explorer.clearSearch();
             }}
@@ -513,6 +572,7 @@ export const App: React.FC = () => {
                 onFilterByTag={(tagId) => explorer.filterByTag(tagId)}
                 onRunSearch={(q) => void explorer.runSearch(q)}
                 onResetSearch={() => {
+                  if (quickSearchTimerRef.current) clearTimeout(quickSearchTimerRef.current);
                   setQuickSearchText('');
                   explorer.clearSearch();
                 }}
@@ -525,6 +585,49 @@ export const App: React.FC = () => {
             </>
           )}
         </div>
+
+        {/* Waybar / Powerline Statusline */}
+        <footer className="ic-statusbar">
+          <div className="ic-status-group">
+            <span className={`ic-status-mode ${explorer.isSearchActive ? 'is-query' : ''}`}>
+              {explorer.isSearchActive ? 'QUERY' : 'NORMAL'}
+            </span>
+            <span>
+              {explorer.displayedEntries.length}{' '}
+              {explorer.displayedEntries.length === 1 ? 'ITEM' : 'ITEMS'}
+            </span>
+            {explorer.selectedPaths.size > 0 && (
+              <span style={{ color: 'var(--ic-text)' }}>
+                SEL {explorer.selectedPaths.size}
+                {totalSelectedBytes > 0 ? ` (${formatBytes(totalSelectedBytes)})` : ''}
+              </span>
+            )}
+            {explorer.clipboard && (
+              <span style={{ color: 'var(--ic-accent)', fontWeight: 600 }}>
+                CLIP {explorer.clipboard.paths.length} [{explorer.clipboard.mode.toUpperCase()}]
+              </span>
+            )}
+          </div>
+          <div className="ic-status-group ic-status-segment">
+            {memLabel && (
+              <span title="Electron main process RSS memory usage">MEM {memLabel}</span>
+            )}
+            <span
+              title={`Metadata stored in NTFS stream :${
+                explorer.appInfo?.adsStreamName ?? 'iclassify.meta'
+              }, folder sidecar .iclassify.meta.json (for FAT32/exFAT), and local ${
+                explorer.appInfo?.backendName ?? 'index'
+              } database`}
+            >
+              ADS/SIDECAR //{' '}
+              {explorer.appInfo?.backendName === 'sqlite'
+                ? 'SQLITE'
+                : explorer.appInfo?.backendName === 'json'
+                  ? 'JSON'
+                  : 'INDEX'}
+            </span>
+          </div>
+        </footer>
 
         {/* Context Menu */}
         {contextMenu && (
@@ -576,7 +679,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Modals & Dialogs */}
+        {/* Lightweight Native Dialogs */}
         <NamePromptModal
           prompt={namePrompt}
           onCancel={() => setNamePrompt(null)}
@@ -606,37 +709,37 @@ export const App: React.FC = () => {
           onClose={() => setPropertiesPath(null)}
         />
 
-        <IonAlert
+        <ConfirmDialog
           isOpen={Boolean(deletingTag)}
-          onDidDismiss={() => setDeletingTag(null)}
-          header="Delete Label?"
+          title="Delete Label"
           message={
             deletingTag
-              ? `Remove "${deletingTag.name}" from all ${deletingTag.fileCount ?? 0} tagged item(s) and update their NTFS ADS metadata?`
+              ? `Remove "${deletingTag.name}" from all ${
+                  deletingTag.fileCount ?? 0
+                } tagged item(s) and update portable metadata?`
               : ''
           }
-          buttons={[
-            { text: 'Cancel', role: 'cancel' },
-            {
-              text: 'Delete',
-              role: 'destructive',
-              handler: () => {
-                if (deletingTag) {
-                  void explorer.deleteTag(deletingTag.id);
-                }
-              },
-            },
-          ]}
+          confirmLabel="DELETE"
+          destructive
+          onCancel={() => setDeletingTag(null)}
+          onConfirm={() => {
+            if (deletingTag) {
+              const id = deletingTag.id;
+              setDeletingTag(null);
+              void explorer.deleteTag(id);
+            }
+          }}
         />
 
-        <IonToast
-          isOpen={Boolean(explorer.toast)}
-          message={explorer.toast?.text ?? ''}
-          color={explorer.toast?.color ?? 'primary'}
-          duration={2600}
-          position="bottom"
-          onDidDismiss={() => explorer.setToast(null)}
-        />
+        {/* Lightweight HUD Toast */}
+        {explorer.toast && (
+          <div
+            className={`ic-hud-toast is-${explorer.toast.color}`}
+            onClick={() => explorer.setToast(null)}
+          >
+            {explorer.toast.text}
+          </div>
+        )}
       </div>
     </IonApp>
   );
