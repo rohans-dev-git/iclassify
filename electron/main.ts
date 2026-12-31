@@ -8,7 +8,7 @@ import { FileSystemService } from './services/fileSystemService';
 import { MetadataService } from './services/metadataService';
 import { createMetadataStore, type IMetadataStore } from './services/metadataStore';
 import { SidecarService } from './services/sidecarService';
-import { normalizeWindowsPath } from './services/pathUtils';
+import { normalizeWindowsPath, resolveLaunchDirectoryArg } from './services/pathUtils';
 
 // Low-RAM Chromium / V8 runtime switches
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256 --optimize-for-size');
@@ -107,6 +107,7 @@ function registerIpcHandlers(
     adsStreamName: metaService.adsStreamName,
     platform: process.platform,
     userDataDir,
+    launchDir,
   }));
 
   ipcMain.handle('app:get-memory', () => {
@@ -193,6 +194,9 @@ function registerIpcHandlers(
 }
 
 function createWindow(isSmokeTest: boolean): BrowserWindow {
+  const iconPath = path.join(__dirname, '../build/icon.ico');
+  const hasIcon = fs.existsSync(iconPath);
+
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -201,6 +205,7 @@ function createWindow(isSmokeTest: boolean): BrowserWindow {
     show: !isSmokeTest,
     title: 'iClassify — File Manager',
     backgroundColor: '#06080b',
+    icon: hasIcon ? iconPath : undefined,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -229,87 +234,114 @@ function createWindow(isSmokeTest: boolean): BrowserWindow {
 }
 
 const isSmokeTest = process.env.ICLASSIFY_SMOKE_TEST === '1';
+let launchDir = resolveLaunchDirectoryArg(process.argv.slice(app.isPackaged ? 1 : 2));
+app.setAppUserModelId('com.iclassify.filemanager');
 
-app
-  .whenReady()
-  .then(() => {
-    Menu.setApplicationMenu(null);
-    registerCustomProtocol();
-
-    const userDataDir = app.getPath('userData');
-    metadataStore = createMetadataStore(userDataDir);
-    const adsService = new AdsService();
-    const sidecarService = new SidecarService();
-    const metadataService = new MetadataService(metadataStore, adsService, sidecarService);
-    const fileSystemService = new FileSystemService(
-      metadataService,
-      adsService,
-      {
-        trashItem: (targetPath) => shell.trashItem(targetPath),
-        openPath: (targetPath) => shell.openPath(targetPath),
-        showItemInFolder: (targetPath) => shell.showItemInFolder(targetPath),
-      },
-      sidecarService
-    );
-
-    registerIpcHandlers(fileSystemService, metadataService, userDataDir);
-    mainWindow = createWindow(isSmokeTest);
-
-    if (isSmokeTest) {
-      const consoleErrors: string[] = [];
-      let failed = false;
-      const failTimer = setTimeout(() => {
-        console.error('SMOKE_TEST_TIMEOUT');
-        app.exit(1);
-      }, 15000);
-
-      mainWindow.webContents.on('console-message', (event) => {
-        // Electron 35+ passes an Event object with level; fallback gracefully
-        const level = (event as unknown as { level?: string | number }).level;
-        const message = (event as unknown as { message?: string }).message ?? '';
-        if (level === 'error' || level === 3) {
-          consoleErrors.push(message);
+const gotLock = isSmokeTest ? true : app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  if (!isSmokeTest) {
+    app.on('second-instance', (_event, commandLine, workingDirectory) => {
+      const nextDir = resolveLaunchDirectoryArg(
+        commandLine.slice(app.isPackaged ? 1 : 2),
+        workingDirectory
+      );
+      if (nextDir) {
+        launchDir = nextDir;
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.focus();
+        if (nextDir) {
+          mainWindow.webContents.send('app:open-directory', nextDir);
         }
-      });
-
-      mainWindow.webContents.on('render-process-gone', (_evt, details) => {
-        failed = true;
-        console.error('SMOKE_TEST_RENDER_GONE', details.reason);
-        clearTimeout(failTimer);
-        app.exit(1);
-      });
-
-      mainWindow.webContents.on('did-finish-load', () => {
-        setTimeout(() => {
-          clearTimeout(failTimer);
-          console.log(
-            JSON.stringify({
-              smoke: 'ok',
-              backend: metadataService.backendName,
-              adsStreamName: metadataService.adsStreamName,
-              mainRssMB: Math.round(process.memoryUsage().rss / 1048576),
-              consoleErrors,
-            })
-          );
-          if (failed || consoleErrors.length > 0) {
-            app.exit(1);
-          } else {
-            app.exit(0);
-          }
-        }, 1200);
-      });
-    }
-
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        mainWindow = createWindow(isSmokeTest);
       }
     });
-  })
-  .catch((err) => {
-    console.error('Failed to start iClassify:', err);
-    app.exit(1);
-  });
+  }
+
+  app
+    .whenReady()
+    .then(() => {
+      Menu.setApplicationMenu(null);
+      registerCustomProtocol();
+
+      const userDataDir = app.getPath('userData');
+      metadataStore = createMetadataStore(userDataDir);
+      const adsService = new AdsService();
+      const sidecarService = new SidecarService();
+      const metadataService = new MetadataService(metadataStore, adsService, sidecarService);
+      const fileSystemService = new FileSystemService(
+        metadataService,
+        adsService,
+        {
+          trashItem: (targetPath) => shell.trashItem(targetPath),
+          openPath: (targetPath) => shell.openPath(targetPath),
+          showItemInFolder: (targetPath) => shell.showItemInFolder(targetPath),
+        },
+        sidecarService
+      );
+
+      registerIpcHandlers(fileSystemService, metadataService, userDataDir);
+      mainWindow = createWindow(isSmokeTest);
+
+      if (isSmokeTest) {
+        const consoleErrors: string[] = [];
+        let failed = false;
+        const failTimer = setTimeout(() => {
+          console.error('SMOKE_TEST_TIMEOUT');
+          app.exit(1);
+        }, 15000);
+
+        mainWindow.webContents.on('console-message', (event) => {
+          // Electron 35+ passes an Event object with level; fallback gracefully
+          const level = (event as unknown as { level?: string | number }).level;
+          const message = (event as unknown as { message?: string }).message ?? '';
+          if (level === 'error' || level === 3) {
+            consoleErrors.push(message);
+          }
+        });
+
+        mainWindow.webContents.on('render-process-gone', (_evt, details) => {
+          failed = true;
+          console.error('SMOKE_TEST_RENDER_GONE', details.reason);
+          clearTimeout(failTimer);
+          app.exit(1);
+        });
+
+        mainWindow.webContents.on('did-finish-load', () => {
+          setTimeout(() => {
+            clearTimeout(failTimer);
+            console.log(
+              JSON.stringify({
+                smoke: 'ok',
+                backend: metadataService.backendName,
+                adsStreamName: metadataService.adsStreamName,
+                launchDir,
+                mainRssMB: Math.round(process.memoryUsage().rss / 1048576),
+                consoleErrors,
+              })
+            );
+            if (failed || consoleErrors.length > 0) {
+              app.exit(1);
+            } else {
+              app.exit(0);
+            }
+          }, 1200);
+        });
+      }
+
+      app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) {
+          mainWindow = createWindow(isSmokeTest);
+        }
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start iClassify:', err);
+      app.exit(1);
+    });
+}
 
 app.on('window-all-closed', () => {
   stopActiveWatcher();

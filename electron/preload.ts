@@ -4,6 +4,13 @@ import type { IClassifyApi, MetadataSearchQuery } from '../src/shared/types';
 const api: IClassifyApi = {
   getAppInfo: () => ipcRenderer.invoke('app:get-info'),
   getMemoryStats: () => ipcRenderer.invoke('app:get-memory'),
+  onOpenDirectory: (cb: (dirPath: string) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, dirPath: string) => cb(dirPath);
+    ipcRenderer.on('app:open-directory', listener);
+    return () => {
+      ipcRenderer.removeListener('app:open-directory', listener);
+    };
+  },
   getQuickAccess: () => ipcRenderer.invoke('fs:get-quick-access'),
   getDrives: () => ipcRenderer.invoke('fs:get-drives'),
   listDirectory: (dirPath: string, options?: { showHidden?: boolean }) =>

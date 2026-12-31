@@ -2,6 +2,7 @@
   "name": "iclassify",
   "version": "1.0.0",
   "private": true,
+  "author": "iClassify",
   "description": "Windows desktop file manager built with React, Ionic React, and Electron with NTFS ADS & indexed tag/label metadata search.",
   "main": "dist-electron/main.cjs",
   "scripts": {
@@ -12,17 +13,13 @@
     "build": "vite build && node scripts/build-electron.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "test": "vitest run",
-    "package:win": "npm run build && electron-builder --win"
+    "package:win": "node scripts/package-win.mjs"
   },
-  "dependencies": {
+  "dependencies": {},
+  "devDependencies": {
     "@fontsource-variable/geist": "^6.0.2",
     "@fontsource-variable/jetbrains-mono": "^6.0.2",
     "@ionic/react": "^9.1.2",
-    "ionicons": "^8.1.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
-  "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -31,6 +28,9 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "ionicons": "^8.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^5.9.3",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
@@ -39,23 +39,47 @@
   "build": {
     "appId": "com.iclassify.filemanager",
     "productName": "iClassify",
+    "asar": true,
+    "compression": "maximum",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
+      "build/icon.ico",
       "package.json"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
-        "nsis",
-        "portable"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "iClassify",
+      "include": "build/installer.nsh",
+      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable-${arch}.${ext}"
     }
   }
 }

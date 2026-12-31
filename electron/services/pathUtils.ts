@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { FileCategory } from '../../src/shared/types';
 
@@ -107,4 +108,43 @@ export function getCollisionSafeName(
   const ext = path.win32.extname(baseName);
   const stem = ext ? baseName.slice(0, -ext.length) : baseName;
   return `${stem}${suffix}${ext}`;
+}
+
+export function resolveLaunchDirectoryArg(args: string[], cwd?: string): string | null {
+  const execKey = toPathKey(process.execPath);
+
+  for (const raw of args) {
+    let cleaned = raw.trim();
+    if (!cleaned || cleaned === '.' || cleaned.startsWith('-')) continue;
+
+    // Handle Windows Explorer "%1" drive-root quote escaping quirk (e.g. `E:"` -> `E:\`)
+    cleaned = cleaned.replace(/^"+/, '');
+    if (/^[a-zA-Z]:"$/.test(cleaned)) {
+      cleaned = `${cleaned.slice(0, 2)}\\`;
+    } else {
+      cleaned = cleaned.replace(/"+$/, '');
+    }
+    if (!cleaned || cleaned === '.' || cleaned.startsWith('-')) continue;
+
+    const resolved = cwd
+      ? normalizeWindowsPath(path.win32.resolve(cwd, cleaned))
+      : normalizeWindowsPath(cleaned);
+    if (!resolved) continue;
+
+    try {
+      const stat = fs.statSync(resolved);
+      if (stat.isDirectory()) return resolved;
+      if (stat.isFile()) {
+        const key = toPathKey(resolved);
+        if (key === execKey || key.endsWith('\\dist-electron\\main.cjs')) {
+          continue;
+        }
+        return getParentDir(resolved);
+      }
+    } catch {
+      // Ignore invalid or nonexistent CLI arguments
+    }
+  }
+
+  return null;
 }
