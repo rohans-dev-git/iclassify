@@ -688,42 +688,71 @@ export const TagPanel: React.FC<TagPanelProps> = (props) => {
                   </>
                 ) : null}
 
-                {!isMulti && activeMeta && (
-                  <div
-                    className={`ic-sync-badge ${activeMeta.adsSynced ? 'is-synced' : 'is-local'
-                      }`}
-                    title={
-                      activeMeta.adsSynced
-                        ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
-                        : 'Metadata indexed locally (NTFS ADS write was unavailable on this path)'
-                    }
-                  >
-                    <IonIcon
-                      icon={activeMeta.adsSynced ? checkmarkCircleOutline : warningOutline}
-                    />
-                    {activeMeta.adsSynced ? 'NTFS ADS Synced' : 'Local Index Only'}
-                  </div>
-                )}
+                {!isMulti && activeMeta && (() => {
+                  const source = activeMeta.syncSource ?? (activeMeta.adsSynced ? 'ads' : 'local');
+                  const badgeClass =
+                    source === 'ads'
+                      ? 'is-synced'
+                      : source === 'sidecar'
+                        ? 'is-sidecar'
+                        : 'is-local';
+                  const label =
+                    source === 'ads'
+                      ? 'NTFS ADS Synced'
+                      : source === 'sidecar'
+                        ? 'USB Sidecar Synced'
+                        : 'Local Index Only';
+                  const tooltip =
+                    source === 'ads'
+                      ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
+                      : source === 'sidecar'
+                        ? 'Metadata saved portably in folder sidecar (.iclassify.meta.json) for FAT32 / exFAT USB drives'
+                        : 'Metadata indexed locally (both NTFS ADS and folder sidecar writes were unavailable)';
+                  return (
+                    <div className={`ic-sync-badge ${badgeClass}`} title={tooltip}>
+                      <IonIcon
+                        icon={source === 'local' ? warningOutline : checkmarkCircleOutline}
+                      />
+                      {label}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
-            {!isMulti && !singleEntry && activeMeta && (
-              <div
-                className={`ic-sync-badge ${activeMeta.adsSynced ? 'is-synced' : 'is-local'
-                  }`}
-                style={{ marginTop: 'auto' }}
-                title={
-                  activeMeta.adsSynced
-                    ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
-                    : 'Metadata indexed locally (NTFS ADS write was unavailable on this path)'
-                }
-              >
-                <IonIcon
-                  icon={activeMeta.adsSynced ? checkmarkCircleOutline : warningOutline}
-                />
-                {activeMeta.adsSynced ? 'NTFS ADS Synced' : 'Local Index Only'}
-              </div>
-            )}
+            {!isMulti && !singleEntry && activeMeta && (() => {
+              const source = activeMeta.syncSource ?? (activeMeta.adsSynced ? 'ads' : 'local');
+              const badgeClass =
+                source === 'ads'
+                  ? 'is-synced'
+                  : source === 'sidecar'
+                    ? 'is-sidecar'
+                    : 'is-local';
+              const label =
+                source === 'ads'
+                  ? 'NTFS ADS Synced'
+                  : source === 'sidecar'
+                    ? 'USB Sidecar Synced'
+                    : 'Local Index Only';
+              const tooltip =
+                source === 'ads'
+                  ? 'Metadata written to NTFS Alternate Data Stream (:iclassify.meta) and indexed locally'
+                  : source === 'sidecar'
+                    ? 'Metadata saved portably in folder sidecar (.iclassify.meta.json) for FAT32 / exFAT USB drives'
+                    : 'Metadata indexed locally (both NTFS ADS and folder sidecar writes were unavailable)';
+              return (
+                <div
+                  className={`ic-sync-badge ${badgeClass}`}
+                  style={{ marginTop: 'auto' }}
+                  title={tooltip}
+                >
+                  <IonIcon
+                    icon={source === 'local' ? warningOutline : checkmarkCircleOutline}
+                  />
+                  {label}
+                </div>
+              );
+            })()}
           </>
         )}
 

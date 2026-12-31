@@ -571,8 +571,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           )}
         </div>
         <div className="ic-status-group">
-          <span title={`Metadata stored in NTFS stream :${adsStreamName ?? 'iclassify.meta'} + local ${backendName ?? 'index'} database`}>
-            NTFS ADS + {backendName === 'sqlite' ? 'SQLite' : backendName === 'json' ? 'JSON' : 'Index'}
+          <span title={`Metadata stored in NTFS stream :${adsStreamName ?? 'iclassify.meta'}, folder sidecar .iclassify.meta.json (for FAT32/exFAT), and local ${backendName ?? 'index'} database`}>
+            NTFS ADS / Sidecar + {backendName === 'sqlite' ? 'SQLite' : backendName === 'json' ? 'JSON' : 'Index'}
           </span>
         </div>
       </footer>

@@ -336,27 +336,42 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ filePath, onCl
                   propsData.isHidden ? 'Hidden' : 'Visible',
                 ].join(' · ')}
               </div>
-              <div className="ic-prop-label">NTFS ADS</div>
+              <div className="ic-prop-label">Metadata Sync</div>
               <div className="ic-prop-value">
                 <span
-                  className={`ic-sync-badge ${propsData.adsPresent ? 'is-synced' : 'is-local'
-                    }`}
+                  className={`ic-sync-badge ${
+                    propsData.adsPresent
+                      ? 'is-synced'
+                      : propsData.sidecarPresent
+                        ? 'is-sidecar'
+                        : 'is-local'
+                  }`}
                 >
                   <IonIcon
-                    icon={propsData.adsPresent ? checkmarkCircleOutline : warningOutline}
+                    icon={
+                      propsData.adsPresent || propsData.sidecarPresent
+                        ? checkmarkCircleOutline
+                        : warningOutline
+                    }
                   />
-                  {!propsData.adsSupported
-                    ? 'Unsupported on this path'
-                    : propsData.adsPresent
-                      ? 'Stream :iclassify.meta present'
-                      : 'No :iclassify.meta stream written'}
+                  {propsData.adsPresent
+                    ? 'NTFS stream :iclassify.meta present'
+                    : propsData.sidecarPresent
+                      ? 'Folder sidecar .iclassify.meta.json present'
+                      : !propsData.adsSupported
+                        ? 'ADS unsupported (sidecar fallback active)'
+                        : 'No portable metadata written yet'}
                 </span>
               </div>
             </div>
 
             {propsData.adsPayload && (
               <div className="ic-section-block" style={{ marginTop: 8 }}>
-                <div className="ic-section-label">Raw NTFS ADS Metadata JSON</div>
+                <div className="ic-section-label">
+                  {propsData.sidecarPresent && !propsData.adsPresent
+                    ? 'Raw USB Sidecar Metadata JSON'
+                    : 'Raw NTFS ADS Metadata JSON'}
+                </div>
                 <pre className="ic-text-preview-box" style={{ maxHeight: 160 }}>
                   {JSON.stringify(propsData.adsPayload, null, 2)}
                 </pre>
