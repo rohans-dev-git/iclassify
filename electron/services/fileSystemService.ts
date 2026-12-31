@@ -12,6 +12,7 @@ import type {
 } from '../../src/shared/types';
 import { AdsService } from './adsService';
 import { MetadataService } from './metadataService';
+import { SidecarService } from './sidecarService';
 import {
   classifyExtension,
   getBaseName,
@@ -62,13 +63,16 @@ const defaultShellAdapter: ShellAdapter = {
 
 export class FileSystemService {
   private readonly shellAdapter: ShellAdapter;
+  private readonly sidecarService: SidecarService;
 
   constructor(
     private readonly metadataService: MetadataService,
     private readonly adsService: AdsService,
-    shellAdapter?: ShellAdapter
+    shellAdapter?: ShellAdapter,
+    sidecarService?: SidecarService
   ) {
     this.shellAdapter = shellAdapter ?? defaultShellAdapter;
+    this.sidecarService = sidecarService ?? new SidecarService();
   }
 
   async getQuickAccess(): Promise<QuickAccessItem[]> {
@@ -225,7 +229,7 @@ export class FileSystemService {
       }
 
       await fs.promises.rename(normOld, normNew);
-      this.metadataService.renamePathPrefix(normOld, normNew, stat.isDirectory());
+      await this.metadataService.handlePathMoved(normOld, normNew, stat.isDirectory());
       return { ok: true, affectedPaths: [normNew] };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Failed to rename item.' };
@@ -251,7 +255,7 @@ export class FileSystemService {
         } else {
           await this.shellAdapter.trashItem(norm);
         }
-        this.metadataService.deletePathPrefix(norm, isDir);
+        await this.metadataService.handlePathDeleted(norm, isDir);
         affectedPaths.push(norm);
       } catch (err) {
         errors.push(`${getBaseName(norm)}: ${err instanceof Error ? err.message : 'Delete failed'}`);
@@ -330,14 +334,14 @@ export class FileSystemService {
         } else {
           try {
             await fs.promises.rename(normSrc, destPath);
-            this.metadataService.renamePathPrefix(normSrc, destPath, isDir);
+            await this.metadataService.handlePathMoved(normSrc, destPath, isDir);
           } catch (moveErr) {
             const code = (moveErr as NodeJS.ErrnoException)?.code;
             if (code === 'EXDEV') {
               await fs.promises.cp(normSrc, destPath, { recursive: true, force: false, errorOnExist: true });
               await this.metadataService.copyPathMetadata(normSrc, destPath, isDir);
               await fs.promises.rm(normSrc, { recursive: true, force: true });
-              this.metadataService.deletePathPrefix(normSrc, isDir);
+              await this.metadataService.handlePathDeleted(normSrc, isDir);
             } else {
               throw moveErr;
             }
@@ -479,6 +483,7 @@ export class FileSystemService {
     const isDirectory = stat.isDirectory();
     const name = getBaseName(norm);
     const adsPayload = await this.adsService.readAds(norm);
+    const sidecarPayload = adsPayload ? null : await this.sidecarService.readEntry(norm);
     const size = isDirectory ? await this.computeFolderSize(norm) : stat.size;
 
     return {
@@ -494,7 +499,8 @@ export class FileSystemService {
       isHidden: isHiddenEntry(name),
       adsSupported: this.adsService.isSupportedForPath(norm),
       adsPresent: adsPayload !== null,
-      adsPayload,
+      sidecarPresent: sidecarPayload !== null,
+      adsPayload: adsPayload ?? sidecarPayload,
     };
   }
 }

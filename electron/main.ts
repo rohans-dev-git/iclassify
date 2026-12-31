@@ -7,6 +7,7 @@ import { AdsService } from './services/adsService';
 import { FileSystemService } from './services/fileSystemService';
 import { MetadataService } from './services/metadataService';
 import { createMetadataStore, type IMetadataStore } from './services/metadataStore';
+import { SidecarService } from './services/sidecarService';
 import { normalizeWindowsPath } from './services/pathUtils';
 
 protocol.registerSchemesAsPrivileged([
@@ -221,12 +222,18 @@ app
     const userDataDir = app.getPath('userData');
     metadataStore = createMetadataStore(userDataDir);
     const adsService = new AdsService();
-    const metadataService = new MetadataService(metadataStore, adsService);
-    const fileSystemService = new FileSystemService(metadataService, adsService, {
-      trashItem: (targetPath) => shell.trashItem(targetPath),
-      openPath: (targetPath) => shell.openPath(targetPath),
-      showItemInFolder: (targetPath) => shell.showItemInFolder(targetPath),
-    });
+    const sidecarService = new SidecarService();
+    const metadataService = new MetadataService(metadataStore, adsService, sidecarService);
+    const fileSystemService = new FileSystemService(
+      metadataService,
+      adsService,
+      {
+        trashItem: (targetPath) => shell.trashItem(targetPath),
+        openPath: (targetPath) => shell.openPath(targetPath),
+        showItemInFolder: (targetPath) => shell.showItemInFolder(targetPath),
+      },
+      sidecarService
+    );
 
     registerIpcHandlers(fileSystemService, metadataService, userDataDir);
     mainWindow = createWindow(isSmokeTest);

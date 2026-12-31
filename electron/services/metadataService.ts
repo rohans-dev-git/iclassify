@@ -9,10 +9,12 @@ import type {
   FileMetadata,
   MetadataSearchQuery,
   MetadataSearchResult,
+  MetadataSyncSource,
   TagItem,
 } from '../../src/shared/types';
 import { AdsService } from './adsService';
 import type { IMetadataStore } from './metadataStore';
+import { SidecarService, isSidecarFileName } from './sidecarService';
 import {
   classifyExtension,
   getBaseName,
@@ -82,11 +84,50 @@ async function runWithConcurrency<T, R>(
 }
 
 export class MetadataService {
+  private readonly sidecarService: SidecarService;
+
   constructor(
     private readonly store: IMetadataStore,
-    private readonly adsService: AdsService
+    private readonly adsService: AdsService,
+    sidecarService?: SidecarService
   ) {
+    this.sidecarService = sidecarService ?? new SidecarService();
     this.seedStarterTagsIfNeeded();
+  }
+
+  private async writePortablePayload(
+    filePath: string,
+    payload: AdsPayload
+  ): Promise<{ adsSynced: boolean; syncSource: MetadataSyncSource; warning?: string }> {
+    const adsRes = await this.adsService.writeAds(filePath, payload);
+    if (adsRes.ok) {
+      // Remove any stale sidecar entry so NTFS ADS remains the single source of truth
+      await this.sidecarService.deleteEntry(filePath);
+      return { adsSynced: true, syncSource: 'ads' };
+    }
+
+    // Fallback to portable folder sidecar (.iclassify.meta.json) for FAT32 / exFAT USB drives
+    const sidecarRes = await this.sidecarService.writeEntry(filePath, payload);
+    if (sidecarRes.ok) {
+      return { adsSynced: false, syncSource: 'sidecar' };
+    }
+
+    return {
+      adsSynced: false,
+      syncSource: 'local',
+      warning: adsRes.error ?? sidecarRes.error,
+    };
+  }
+
+  private async deletePortablePayload(filePath: string): Promise<string | undefined> {
+    const [adsRes, sidecarRes] = await Promise.all([
+      this.adsService.deleteAds(filePath),
+      this.sidecarService.deleteEntry(filePath),
+    ]);
+    if (!adsRes.ok && !sidecarRes.ok) {
+      return adsRes.error ?? sidecarRes.error;
+    }
+    return undefined;
   }
 
   get backendName(): 'sqlite' | 'json' {
@@ -162,9 +203,9 @@ export class MetadataService {
         const meta = this.store.getFileMetadata(filePath);
         if (!meta) return;
         const payload = this.buildAdsPayload(meta.tags, meta.note, meta.customFields, meta.updatedAt);
-        const res = await this.adsService.writeAds(filePath, payload);
-        if (!res.ok && res.error) {
-          adsWarnings.push(`${getBaseName(filePath)}: ${res.error}`);
+        const res = await this.writePortablePayload(filePath, payload);
+        if (res.warning) {
+          adsWarnings.push(`${getBaseName(filePath)}: ${res.warning}`);
         }
       });
     }
@@ -189,16 +230,16 @@ export class MetadataService {
         meta.note.trim().length === 0 &&
         Object.keys(meta.customFields).length === 0;
       if (isEmpty) {
-        const delRes = await this.adsService.deleteAds(filePath);
-        if (!delRes.ok && delRes.error) {
-          adsWarnings.push(`${getBaseName(filePath)}: ${delRes.error}`);
+        const warning = await this.deletePortablePayload(filePath);
+        if (warning) {
+          adsWarnings.push(`${getBaseName(filePath)}: ${warning}`);
         }
         this.store.deleteFileMetadata(filePath);
       } else {
         const payload = this.buildAdsPayload(meta.tags, meta.note, meta.customFields, meta.updatedAt);
-        const writeRes = await this.adsService.writeAds(filePath, payload);
-        if (!writeRes.ok && writeRes.error) {
-          adsWarnings.push(`${getBaseName(filePath)}: ${writeRes.error}`);
+        const res = await this.writePortablePayload(filePath, payload);
+        if (res.warning) {
+          adsWarnings.push(`${getBaseName(filePath)}: ${res.warning}`);
         }
       }
     });
@@ -257,17 +298,17 @@ export class MetadataService {
       Object.keys(customFields).length === 0;
 
     if (isEmpty) {
-      const delRes = await this.adsService.deleteAds(normPath);
+      const warning = await this.deletePortablePayload(normPath);
       this.store.deleteFileMetadata(normPath);
       return {
         metadata: null,
-        adsWarning: delRes.ok ? undefined : delRes.error,
+        adsWarning: warning,
       };
     }
 
     const updatedAt = new Date().toISOString();
     const payload = this.buildAdsPayload(validTags, note, customFields, updatedAt);
-    const adsRes = await this.adsService.writeAds(normPath, payload);
+    const writeRes = await this.writePortablePayload(normPath, payload);
 
     const name = getBaseName(normPath);
     const saved = this.store.upsertFileMetadata({
@@ -279,13 +320,14 @@ export class MetadataService {
       note,
       customFields,
       tagIds: validTags.map((t) => t.id),
-      adsSynced: adsRes.ok,
+      adsSynced: writeRes.adsSynced,
+      syncSource: writeRes.syncSource,
       updatedAt,
     });
 
     return {
       metadata: saved,
-      adsWarning: adsRes.ok ? undefined : adsRes.error,
+      adsWarning: writeRes.warning,
     };
   }
 
@@ -337,10 +379,14 @@ export class MetadataService {
     let syncedCount = 0;
     let discoveredTags = 0;
     const metadataByPath: Record<string, FileMetadata> = {};
+    const sidecarMap = await this.sidecarService.readDirectory(normDir);
 
     await runWithConcurrency(dirents, ADS_SYNC_CONCURRENCY, async (entry) => {
+      if (isSidecarFileName(entry.name)) return;
       const fullPath = normalizeWindowsPath(path.win32.join(normDir, entry.name));
-      const payload = await this.adsService.readAds(fullPath);
+      const adsPayload = await this.adsService.readAds(fullPath);
+      const fromAds = adsPayload !== null;
+      const payload = adsPayload ?? sidecarMap.get(entry.name.toLowerCase()) ?? null;
       if (!payload) return;
 
       const isDirectory = entry.isDirectory();
@@ -353,7 +399,9 @@ export class MetadataService {
               id: crypto.randomUUID(),
               name: ref.name,
               color: ref.color || '#3b82f6',
-              description: 'Discovered from NTFS ADS metadata',
+              description: fromAds
+                ? 'Discovered from NTFS ADS metadata'
+                : 'Discovered from USB sidecar metadata',
               createdAt: new Date().toISOString(),
             });
             discoveredTags += 1;
@@ -376,7 +424,8 @@ export class MetadataService {
         note: payload.note ?? '',
         customFields,
         tagIds,
-        adsSynced: true,
+        adsSynced: fromAds,
+        syncSource: fromAds ? 'ads' : 'sidecar',
         updatedAt: payload.updatedAt || new Date().toISOString(),
       });
 
@@ -391,8 +440,18 @@ export class MetadataService {
     this.store.renamePathPrefix(oldPath, newPath, isDirectory);
   }
 
+  async handlePathMoved(oldPath: string, newPath: string, isDirectory: boolean): Promise<void> {
+    this.store.renamePathPrefix(oldPath, newPath, isDirectory);
+    await this.sidecarService.renameEntry(oldPath, newPath);
+  }
+
   deletePathPrefix(targetPath: string, isDirectory: boolean): void {
     this.store.deletePathPrefix(targetPath, isDirectory);
+  }
+
+  async handlePathDeleted(targetPath: string, isDirectory: boolean): Promise<void> {
+    this.store.deletePathPrefix(targetPath, isDirectory);
+    await this.sidecarService.deleteEntry(targetPath);
   }
 
   async copyPathMetadata(sourcePath: string, destPath: string, isDirectory: boolean): Promise<void> {
@@ -527,6 +586,7 @@ export class MetadataService {
           note: rec.note,
           customFields: rec.customFields,
           adsSynced: rec.adsSynced,
+          syncSource: rec.syncSource,
           updatedAt: rec.updatedAt,
         };
         const entry = await this.statToEntry(rec.path, meta);
