@@ -145,11 +145,13 @@ export interface AppInfo {
   adsStreamName: string;
   platform: string;
   userDataDir: string;
+  launchDir?: string | null;
 }
 
 export interface IClassifyApi {
   getAppInfo(): Promise<AppInfo>;
   getMemoryStats(): Promise<MemoryStats>;
+  onOpenDirectory(cb: (dirPath: string) => void): () => void;
   getQuickAccess(): Promise<QuickAccessItem[]>;
   getDrives(): Promise<DriveInfo[]>;
   listDirectory(dirPath: string, options?: { showHidden?: boolean }): Promise<FileEntry[]>;

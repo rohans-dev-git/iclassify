@@ -309,6 +309,9 @@ export function useExplorerState() {
     });
   }, [runSearch]);
 
+  const navigateToRef = useRef(navigateTo);
+  navigateToRef.current = navigateTo;
+
   // Initial startup load
   useEffect(() => {
     let active = true;
@@ -333,6 +336,7 @@ export function useExplorerState() {
         setTags(tagList);
 
         const initial =
+          info.launchDir ??
           qa.find((i) => i.id === 'documents')?.path ??
           qa.find((i) => i.id === 'home')?.path ??
           drv[0]?.path ??
@@ -358,9 +362,14 @@ export function useExplorerState() {
       }
     });
 
+    const unsubOpenDir = window.iclassify.onOpenDirectory?.((targetDir) => {
+      navigateToRef.current(targetDir);
+    });
+
     return () => {
       active = false;
       unsub();
+      unsubOpenDir?.();
     };
   }, [loadDirectory]);
 
