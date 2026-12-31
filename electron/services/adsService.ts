@@ -8,7 +8,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function validateAdsPayload(raw: unknown): AdsPayload | null {
+export function validateAdsPayload(raw: unknown): AdsPayload | null {
   if (!isRecord(raw) || raw.version !== 1) return null;
   if (!Array.isArray(raw.tags)) return null;
 

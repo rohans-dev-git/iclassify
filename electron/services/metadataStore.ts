@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { FileMetadata, TagItem } from '../../src/shared/types';
+import type { FileMetadata, MetadataSyncSource, TagItem } from '../../src/shared/types';
 import { getBaseName, getExtension, getParentDir, normalizeWindowsPath, toPathKey } from './pathUtils';
 
 export interface StoredFileMetadataInput {
@@ -13,6 +13,7 @@ export interface StoredFileMetadataInput {
   customFields: Record<string, string>;
   tagIds: string[];
   adsSynced: boolean;
+  syncSource?: MetadataSyncSource;
   updatedAt: string;
 }
 
@@ -151,6 +152,7 @@ export class SqliteMetadataStore implements IMetadataStore {
         note TEXT NOT NULL DEFAULT '',
         custom_fields_json TEXT NOT NULL DEFAULT '{}',
         ads_synced INTEGER NOT NULL DEFAULT 0,
+        sync_source TEXT NOT NULL DEFAULT 'local',
         updated_at TEXT NOT NULL
       );
 
@@ -173,6 +175,13 @@ export class SqliteMetadataStore implements IMetadataStore {
       CREATE INDEX IF NOT EXISTS idx_file_tags_tag
         ON file_tags(tag_id);
     `);
+
+    const metaCols = this.db.prepare('PRAGMA table_info(file_metadata)').all();
+    const metaColNames = new Set(metaCols.map((c) => String(c.name)));
+    if (!metaColNames.has('sync_source')) {
+      this.db.exec(`ALTER TABLE file_metadata ADD COLUMN sync_source TEXT NOT NULL DEFAULT 'local'`);
+      this.db.exec(`UPDATE file_metadata SET sync_source = 'ads' WHERE ads_synced = 1`);
+    }
   }
 
   private withTransaction<T>(fn: () => T): T {
@@ -247,6 +256,14 @@ export class SqliteMetadataStore implements IMetadataStore {
   }
 
   private mapMetadataRow(row: Record<string, unknown>, tags: TagItem[]): StoredFileMetadataRecord {
+    const adsSynced = Number(row.ads_synced) === 1;
+    const rawSource = row.sync_source;
+    const syncSource: MetadataSyncSource =
+      rawSource === 'ads' || rawSource === 'sidecar' || rawSource === 'local'
+        ? rawSource
+        : adsSynced
+          ? 'ads'
+          : 'local';
     return {
       path: String(row.path),
       name: String(row.name),
@@ -256,7 +273,8 @@ export class SqliteMetadataStore implements IMetadataStore {
       tags,
       note: String(row.note ?? ''),
       customFields: parseCustomFields(String(row.custom_fields_json ?? '{}')),
-      adsSynced: Number(row.ads_synced) === 1,
+      adsSynced,
+      syncSource,
       updatedAt: String(row.updated_at),
     };
   }
@@ -367,6 +385,7 @@ export class SqliteMetadataStore implements IMetadataStore {
       note: rec.note,
       customFields: rec.customFields,
       adsSynced: rec.adsSynced,
+      syncSource: rec.syncSource,
       updatedAt: rec.updatedAt,
     };
   }
@@ -394,6 +413,7 @@ export class SqliteMetadataStore implements IMetadataStore {
           note: rec.note,
           customFields: rec.customFields,
           adsSynced: rec.adsSynced,
+          syncSource: rec.syncSource,
           updatedAt: rec.updatedAt,
         });
       }
@@ -418,6 +438,7 @@ export class SqliteMetadataStore implements IMetadataStore {
         note: rec.note,
         customFields: rec.customFields,
         adsSynced: rec.adsSynced,
+        syncSource: rec.syncSource,
         updatedAt: rec.updatedAt,
       });
     }
@@ -430,14 +451,16 @@ export class SqliteMetadataStore implements IMetadataStore {
     const normParent = normalizeWindowsPath(record.parentDir);
     const parentKey = toPathKey(normParent);
     const customJson = JSON.stringify(record.customFields);
+    const syncSource: MetadataSyncSource =
+      record.syncSource ?? (record.adsSynced ? 'ads' : 'local');
 
     this.withTransaction(() => {
       this.db
         .prepare(
           `INSERT INTO file_metadata (
              path_lower, path, name, parent_dir_lower, parent_dir,
-             is_directory, extension, note, custom_fields_json, ads_synced, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             is_directory, extension, note, custom_fields_json, ads_synced, sync_source, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(path_lower) DO UPDATE SET
              path = excluded.path,
              name = excluded.name,
@@ -448,6 +471,7 @@ export class SqliteMetadataStore implements IMetadataStore {
              note = excluded.note,
              custom_fields_json = excluded.custom_fields_json,
              ads_synced = excluded.ads_synced,
+             sync_source = excluded.sync_source,
              updated_at = excluded.updated_at`
         )
         .run(
@@ -461,6 +485,7 @@ export class SqliteMetadataStore implements IMetadataStore {
           record.note,
           customJson,
           record.adsSynced ? 1 : 0,
+          syncSource,
           record.updatedAt
         );
 
@@ -604,6 +629,7 @@ interface JsonFileRecord {
   customFields: Record<string, string>;
   tagIds: string[];
   adsSynced: boolean;
+  syncSource?: MetadataSyncSource;
   updatedAt: string;
 }
 
@@ -670,12 +696,15 @@ export class JsonMetadataStore implements IMetadataStore {
   }
 
   private toMetadata(rec: JsonFileRecord): FileMetadata {
+    const syncSource: MetadataSyncSource =
+      rec.syncSource ?? (rec.adsSynced ? 'ads' : 'local');
     return {
       path: rec.path,
       tags: this.resolveTags(rec.tagIds),
       note: rec.note,
       customFields: { ...rec.customFields },
       adsSynced: rec.adsSynced,
+      syncSource,
       updatedAt: rec.updatedAt,
     };
   }
@@ -799,6 +828,8 @@ export class JsonMetadataStore implements IMetadataStore {
       new Set(record.tagIds.filter((id) => Boolean(this.state.tags[id])))
     );
 
+    const syncSource: MetadataSyncSource =
+      record.syncSource ?? (record.adsSynced ? 'ads' : 'local');
     const saved: JsonFileRecord = {
       path: normPath,
       name: record.name,
@@ -810,6 +841,7 @@ export class JsonMetadataStore implements IMetadataStore {
       customFields: { ...record.customFields },
       tagIds: validTagIds,
       adsSynced: record.adsSynced,
+      syncSource,
       updatedAt: record.updatedAt,
     };
 
